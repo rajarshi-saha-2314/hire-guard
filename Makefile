@@ -1,7 +1,7 @@
 # HireGuard developer commands. All backend commands run inside backend/ via uv.
 BACKEND = cd backend &&
 
-.PHONY: install up down dev migrate test lint format train ingest eval eval-llm frontend
+.PHONY: install up down dev migrate test test-docker lint format train ingest eval eval-llm frontend
 
 install:            ## Install backend + frontend dependencies
 	$(BACKEND) uv sync
@@ -24,6 +24,9 @@ frontend:           ## Run the Next.js dev server
 
 test:
 	$(BACKEND) uv run pytest
+
+test-docker:        ## Run the tests inside Linux (for Windows machines with Smart App Control)
+	docker compose run --rm backend-dev pytest -q
 
 lint:
 	$(BACKEND) uv run ruff check . && uv run ruff format --check .

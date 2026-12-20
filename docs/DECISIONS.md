@@ -80,3 +80,9 @@ One line per choice: **choice** — reason.
 - **Test conftest blanks all API keys at import time** — real env vars override `.env`, so even with real keys in `.env`, no test can reach a paid API or LangFuse.
 - **`FakeStructuredChatModel` mimics the `include_raw` contract** — tests exercise the real retry/fallback code paths (bad JSON → parse error) instead of mocking them away.
 - **`uuid-utils` pinned to `>=1.2,<1.3`** — 1.3.0 (and 1.1.0) are blocked by Windows Smart App Control; 1.2.0 is allowed and satisfies langchain-core's `>=0.12` requirement.
+
+## Phase 7 (environment): tests run in a Linux container on this machine
+- **Backend Dockerfile written early, with `base` / `dev` / `prod` stages** — the `dev` stage runs pytest and scripts in Linux (`make test-docker`), sidestepping Windows Smart App Control; `prod` is what Phase 10 and Render use, so it gets tested continuously.
+- **venv at `/opt/venv` (`UV_PROJECT_ENVIRONMENT`), source mounted at `/app`** — mounting code over `/app` for fast edits can't hide the installed dependencies.
+- **`UV_PYTHON_DOWNLOADS=never`** — uv uses the image's Python 3.12 instead of downloading another one.
+- **`backend-dev` service sits behind a compose profile** — `docker compose up` starts only the real stack; tests are opt-in.
