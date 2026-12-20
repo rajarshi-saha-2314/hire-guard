@@ -93,6 +93,23 @@ async def test_rate_limit_returns_429(client, set_env):
     assert int(limited.headers["Retry-After"]) >= 1
 
 
+async def test_rate_limit_is_per_forwarded_client_ip(client, set_env):
+    """Behind a proxy every request has the proxy's address; X-Forwarded-For tells clients
+    apart. Uses a forged header set to simulate two users behind the same proxy."""
+    set_env(RATE_LIMIT_REQUESTS="2")
+    alice = {"X-Forwarded-For": "203.0.113.7, 10.0.0.1"}  # client, then the proxy hop
+    bob = {"X-Forwarded-For": "198.51.100.23"}
+
+    async def post(headers):
+        return await client.post("/api/analyze", json={"text": SCAM_TEXT}, headers=headers)
+
+    assert [(await post(alice)).status_code for _ in range(3)] == [200, 200, 429]
+    # Same proxy connection, different client: its own budget.
+    assert (await post(bob)).status_code == 200
+    # Only the first entry counts: Alice behind a different proxy hop is still Alice.
+    assert (await post({"X-Forwarded-For": "203.0.113.7, 10.9.9.9"})).status_code == 429
+
+
 async def test_input_length_is_validated(client):
     assert (await client.post("/api/analyze", json={"text": "too short"})).status_code == 422
     too_long = "a" * 10_001
