@@ -1,6 +1,8 @@
 """Build and compile the LangGraph pipeline.
 
-redact_pii -> extract_fields -> rule_check -> ml_score -> retrieve_similar_scams -> route
+Input: redacted text + extracted fields (see services.analyzer.prepare_input).
+
+rule_check -> ml_score -> retrieve_similar_scams -> route
     route --fast_scam / fast_safe--> build_fast_result --> guardrail_check -> END
     route --uncertain-------------> llm_reasoner ------> guardrail_check -> END
 """
@@ -20,8 +22,6 @@ from app.schemas.llm import LLMReasoning
 
 def build_graph(deps: nodes.GraphDeps):
     graph = StateGraph(AnalysisState)
-    graph.add_node("redact_pii", nodes.redact_pii_node)
-    graph.add_node("extract_fields", nodes.extract_fields_node)
     graph.add_node("rule_check", nodes.rule_check_node)
     graph.add_node("ml_score", nodes.make_ml_score_node(deps))
     graph.add_node("retrieve_similar_scams", nodes.make_retrieve_node(deps))
@@ -30,9 +30,7 @@ def build_graph(deps: nodes.GraphDeps):
     graph.add_node("llm_reasoner", nodes.make_llm_reasoner(deps))
     graph.add_node("guardrail_check", nodes.guardrail_check)
 
-    graph.add_edge(START, "redact_pii")
-    graph.add_edge("redact_pii", "extract_fields")
-    graph.add_edge("extract_fields", "rule_check")
+    graph.add_edge(START, "rule_check")
     graph.add_edge("rule_check", "ml_score")
     graph.add_edge("ml_score", "retrieve_similar_scams")
     graph.add_edge("retrieve_similar_scams", "route")

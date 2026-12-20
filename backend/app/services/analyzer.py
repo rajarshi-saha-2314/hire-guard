@@ -1,4 +1,8 @@
-"""The request flow for /api/analyze: cache lookup -> graph -> persist -> cache store.
+"""The request flow for /api/analyze: redact -> cache lookup -> graph -> persist -> cache.
+
+Personal data is removed first, before anything else sees the message: the cache key, the
+graph's input (which the LangFuse callback records), the database row and the trace all
+only ever hold the redacted text.
 
 The graph, ML model, embedder and database driver are synchronous and partly CPU-bound,
 so they run in a worker thread; the event loop stays free for other requests.
@@ -10,13 +14,23 @@ import uuid
 from fastapi.concurrency import run_in_threadpool
 
 from app.agent.graph import get_graph
+from app.agent.state import AnalysisState
 from app.cache import verdict_cache
 from app.db.models import Verdict
 from app.db.session import SessionLocal
+from app.extraction.fields import extract_fields
+from app.guardrails.pii import redact_pii
 from app.observability.tracing import trace_analysis
 from app.schemas.analyze import AnalyzeResponse
 
 logger = logging.getLogger(__name__)
+
+
+def prepare_input(raw_text: str) -> AnalysisState:
+    """The graph's input: redacted text plus the fields extracted from it. The raw text
+    never goes further than this function."""
+    text = redact_pii(raw_text)
+    return {"text": text, "fields": extract_fields(text), "guardrail_notes": []}
 
 
 def build_response(state: dict, trace_id: str | None) -> AnalyzeResponse:
@@ -39,7 +53,7 @@ def build_response(state: dict, trace_id: str | None) -> AnalyzeResponse:
 def persist(state: dict, response: AnalyzeResponse, digest: str) -> uuid.UUID:
     row = Verdict(
         text_hash=digest,
-        input_redacted=state["text"],  # the graph replaced the raw text in its first node
+        input_redacted=state["text"],  # redacted in prepare_input before the graph ran
         verdict=response.verdict,
         confidence=response.confidence,
         rule_hits=[hit.model_dump() for hit in state["rule_hits"]],
@@ -59,23 +73,24 @@ def persist(state: dict, response: AnalyzeResponse, digest: str) -> uuid.UUID:
         return row.id
 
 
-def run_pipeline(text: str, digest: str) -> AnalyzeResponse:
+def run_pipeline(graph_input: AnalysisState, digest: str) -> AnalyzeResponse:
     with trace_analysis() as trace:
-        state = get_graph().invoke({"text": text}, config={"callbacks": trace.callbacks})
+        state = get_graph().invoke(graph_input, config={"callbacks": trace.callbacks})
         trace.record_result(state)
     response = build_response(state, trace.trace_id)
     response.verdict_id = persist(state, response, digest)
     return response
 
 
-async def analyze(text: str) -> AnalyzeResponse:
-    digest = verdict_cache.text_hash(text)
+async def analyze(raw_text: str) -> AnalyzeResponse:
+    graph_input = prepare_input(raw_text)
+    digest = verdict_cache.text_hash(graph_input["text"])
 
     cached = await verdict_cache.get_cached(digest)
     if cached is not None:
         return cached.model_copy(update={"cached": True})
 
-    response = await run_in_threadpool(run_pipeline, text, digest)
+    response = await run_in_threadpool(run_pipeline, graph_input, digest)
     await verdict_cache.store(digest, response)
     return response
 

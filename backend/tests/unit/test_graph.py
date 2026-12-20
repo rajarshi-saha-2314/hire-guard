@@ -13,6 +13,7 @@ from app.llm.client import LLMNotConfiguredError
 from app.rag.retriever import RetrievedChunk
 from app.rules.engine import RuleHit
 from app.schemas.llm import LLMReasoning
+from app.services.analyzer import prepare_input
 from tests.fakes import fake_model
 
 FEE_CHUNK = RetrievedChunk(
@@ -67,7 +68,7 @@ def run(text, *, ml, chunks=(FEE_CHUNK,), llm=None, reasoner=None, retrieve=None
         retrieve=retrieve or (lambda _text: list(chunks)),
         reasoner=reasoner or default_reasoner,
     )
-    return build_graph(deps).invoke({"text": text}), model
+    return build_graph(deps).invoke(prepare_input(text)), model
 
 
 # --- routes -----------------------------------------------------------------------------

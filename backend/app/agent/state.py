@@ -1,8 +1,8 @@
 """The state that flows through the LangGraph pipeline.
 
 Each node reads what it needs and returns only the keys it changes; LangGraph merges them.
-`text` holds the RAW input only until the first node replaces it with the redacted text,
-so no later node, trace span or graph output ever sees personal data.
+`text` is already redacted when the graph starts (services.analyzer.prepare_input), so no
+node, trace span or graph output ever sees personal data.
 """
 
 from typing import TypedDict

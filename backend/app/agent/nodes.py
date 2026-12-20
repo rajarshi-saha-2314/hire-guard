@@ -14,9 +14,8 @@ from langchain_core.runnables import Runnable
 from app.agent.routing import decide_path
 from app.agent.state import AnalysisState
 from app.config import get_settings
-from app.extraction.fields import ExtractedFields, extract_fields
+from app.extraction.fields import ExtractedFields
 from app.guardrails.output_validator import invoke_with_retry, ml_fallback_verdict
-from app.guardrails.pii import redact_pii
 from app.guardrails.policy import apply_policies, to_evidence
 from app.llm.client import LLMNotConfiguredError
 from app.llm.prompts import get_prompt
@@ -100,15 +99,6 @@ def _template_explanation(verdict: str, hits: list[RuleHit], chunks: list[Retrie
 
 
 # --- nodes ------------------------------------------------------------------------------
-
-
-def redact_pii_node(state: AnalysisState) -> AnalysisState:
-    # Overwrite the raw text: from here on, nothing in the graph holds personal data.
-    return {"text": redact_pii(state["text"]), "guardrail_notes": []}
-
-
-def extract_fields_node(state: AnalysisState) -> AnalysisState:
-    return {"fields": extract_fields(state["text"])}
 
 
 def rule_check_node(state: AnalysisState) -> AnalysisState:

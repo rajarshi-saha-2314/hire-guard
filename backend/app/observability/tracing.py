@@ -24,8 +24,8 @@ logger = logging.getLogger(__name__)
 def mask_pii(*, data: Any, **kwargs: Any) -> Any:
     """Applied by LangFuse to every input/output before it leaves the server.
 
-    The graph's own input still holds the raw message (the first node redacts it), so this
-    is the safety net that keeps personal data out of LangFuse."""
+    The analyzer redacts the message before the graph runs, so this is a second line of
+    defence: anything that slips through (e.g. PII the LLM repeats) is masked too."""
     if isinstance(data, str):
         return redact_pii(data)
     if isinstance(data, dict):

@@ -125,3 +125,6 @@ One line per choice: **choice** — reason.
 - **Verdict shown as text + colour (badge, heading), confidence as a `role="meter"` bar, results in an `aria-live` region** — colour is never the only signal, and screen readers hear the verdict when it arrives.
 - **No dark mode** — one well-contrasted light theme is less to test; the template's dark variables were removed.
 - **`NEXT_PUBLIC_API_URL` defaults to `http://localhost:8000`** — `npm run dev` works with no setup; it is inlined at build time, so production sets it in Vercel before building.
+
+## Post-review fixes
+- **PII is redacted in `services/analyzer.py` before the graph runs (supersedes the Phase 7 `redact_pii` node)** — the LangFuse LangChain callback records the graph's *input* on the root span, so a first-node redaction is already too late. `prepare_input()` redacts and extracts fields; the graph, cache key, DB row and trace only ever see the redacted text. `mask_pii` on the LangFuse client stays as a second line of defence.
