@@ -94,4 +94,6 @@ async def test_raw_pii_never_reaches_graph_callbacks_cache_or_db(monkeypatch):
     # The cache key is computed from the redacted text as well.
     versions = analyzer.current_versions()
     redacted = analyzer.prepare_input(RAW)["text"]
-    assert stored[0] == verdict_cache.cache_digest(redacted, versions.model, versions.prompt)
+    assert stored[0] == verdict_cache.cache_digest(
+        redacted, versions.model, versions.prompt, versions.rules
+    )

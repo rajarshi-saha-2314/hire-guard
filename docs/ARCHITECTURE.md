@@ -10,7 +10,7 @@ flowchart TD
     FE -->|POST /api/analyze| RL{Rate limit<br/>10/min per client IP}
     RL -->|over limit| E429[429 Too Many Requests]
     RL --> RED[Redact PII<br/>emails, phone numbers]
-    RED --> CK{Verdict cache<br/>key = text + model + prompt version}
+    RED --> CK{Verdict cache<br/>key = text + model, prompt, rules versions}
     CK -->|hit| OUT[Response]
     CK -->|miss| G
 
@@ -44,7 +44,7 @@ flowchart TD
 | Routing | `app/agent/routing.py` | Fast SCAM: hard rule + ML >= 0.5, or ML alone above the validated threshold. Fast SAFE: no rule hit **and** very low ML **and** no knowledge-base match >= 0.55 (the model is weak on short Indian messages, so it can't clear one alone). Everything else goes to the LLM. |
 | LLM | `app/llm/`, `prompts/reasoner.md` | Sees the redacted message inside `<job_post>` tags (untrusted data), the rule hits, the ML score and up to 3 labelled KB chunks; answers in a strict JSON schema. 20 s timeout, daily call cap counted in Redis. |
 | Guardrails | `app/guardrails/` | 1. schema check with one retry, else ML fallback · 2. hard rule ⇒ never SAFE · 2b. LLM can't say SAFE if ML >= 0.5, a chunk is >= 0.75 similar, or the text addresses an AI · 3. citations must be real retrieved chunks · 4. SAFE below 0.6 confidence ⇒ SUSPICIOUS. Every override is a note shown to the user and logged to LangFuse. |
-| API | `app/api/`, `app/services/` | FastAPI. `POST /api/analyze`, `POST /api/reports` (moderated: reports reach the KB only after `scripts/review_reports.py approve`), `GET /api/verdicts/{id}`, `GET /health` (DB, Redis, model, model and prompt versions). |
+| API | `app/api/`, `app/services/` | FastAPI. `POST /api/analyze`, `POST /api/reports` (moderated: reports reach the KB only after `scripts/review_reports.py approve`), `GET /api/verdicts/{id}`, `GET /health` (DB, Redis, model, and the model, prompt and rules versions). |
 
 ## Data and privacy
 

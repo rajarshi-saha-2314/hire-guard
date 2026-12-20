@@ -16,8 +16,8 @@ from app.schemas.analyze import AnalyzeResponse
 
 logger = logging.getLogger(__name__)
 
-# Model and prompt changes invalidate the cache automatically (they are part of the key).
-# Bump this for changes they don't capture: the response schema, rules or policies.
+# Model, prompt and rule changes invalidate the cache automatically (they are part of the
+# key). Bump this for changes they don't capture: the response schema or the policies.
 CACHE_VERSION = "v2"
 
 
@@ -31,10 +31,12 @@ def text_hash(text: str) -> str:
     return hashlib.sha256(normalize(text).encode("utf-8")).hexdigest()
 
 
-def cache_digest(text: str, model_version: str, prompt_version: str) -> str:
-    """sha256(normalised text + model version + prompt version): a new model or prompt
-    never serves an answer produced by the old one."""
-    material = "\n".join((normalize(text), model_version, prompt_version))
+def cache_digest(
+    text: str, model_version: str, prompt_version: str, rules_version: str = ""
+) -> str:
+    """sha256(normalised text + model version + prompt version + rules version): a new
+    model, prompt or rule set never serves an answer produced by the old one."""
+    material = "\n".join((normalize(text), model_version, prompt_version, rules_version))
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 

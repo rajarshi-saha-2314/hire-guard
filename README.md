@@ -40,7 +40,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · design decisions: [
 | Pipeline | LangGraph, langchain-anthropic (Claude Haiku 5.5; OpenAI optional) |
 | ML | scikit-learn (TF-IDF + logistic regression, sigmoid calibration) |
 | Retrieval | Postgres + pgvector (HNSW), fastembed `BAAI/bge-small-en-v1.5` |
-| Cache / limits | Redis: 24 h verdict cache, per-IP rate limit, daily LLM cap |
+| Cache / limits | Redis: 24 h verdict cache (keyed by text + model, prompt and rules versions), per-IP rate limit, daily LLM cap |
 | Observability | LangFuse (traces, token cost, prompt versions; PII-masked) |
 | Frontend | Next.js 16 (App Router), React 19, Tailwind CSS 4, TypeScript |
 | Evals | Custom recall@3 / pipeline evals, RAGAS (faithfulness, context relevance) |

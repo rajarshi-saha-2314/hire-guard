@@ -50,6 +50,7 @@ def test_health_degraded_when_db_down(monkeypatch):
         "model_loaded": True,
         "model_version": "abc123",
         "prompt_version": "local-def456",
+        "rules_version": "none",
     }
 
 

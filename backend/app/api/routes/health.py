@@ -26,6 +26,7 @@ async def health() -> JSONResponse:
         "model_loaded": model_loaded,
         "model_version": versions.model,
         "prompt_version": versions.prompt,
+        "rules_version": versions.rules,
     }
     # 503 lets Docker/Render health checks notice a broken dependency.
     return JSONResponse(body, status_code=200 if healthy else 503)

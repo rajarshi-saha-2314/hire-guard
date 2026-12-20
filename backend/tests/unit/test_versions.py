@@ -23,3 +23,25 @@ def test_prompt_version_tracks_langfuse_version_or_local_text():
     local_a = prompt_version(Prompt(name="x", text="rules A", source="local"))
     local_b = prompt_version(Prompt(name="x", text="rules B", source="local"))
     assert local_a.startswith("local-") and local_a != local_b
+
+
+def test_rule_change_changes_the_key(monkeypatch):
+    import re
+
+    from app.rules import patterns
+    from app.services import versions
+
+    before = versions.rules_version()
+    assert cache_digest(TEXT, "m", "p", before) != cache_digest(TEXT, "m", "p", "other")
+
+    edited = list(patterns.RULES)
+    edited[0] = patterns.Rule(
+        edited[0].id, edited[0].severity, edited[0].message, (re.compile("new pattern"),)
+    )
+    monkeypatch.setattr(versions, "RULES", tuple(edited))
+    versions.rules_version.cache_clear()
+    try:
+        assert versions.rules_version() != before
+    finally:
+        monkeypatch.undo()
+        versions.rules_version.cache_clear()

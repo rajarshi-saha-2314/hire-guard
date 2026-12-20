@@ -87,7 +87,7 @@ async def analyze(raw_text: str) -> AnalyzeResponse:
     graph_input = prepare_input(raw_text)
     text = graph_input["text"]
     versions = await run_in_threadpool(current_versions)  # may read LangFuse's prompt cache
-    key = verdict_cache.cache_digest(text, versions.model, versions.prompt)
+    key = verdict_cache.cache_digest(text, versions.model, versions.prompt, versions.rules)
 
     cached = await verdict_cache.get_cached(key)
     if cached is not None:
