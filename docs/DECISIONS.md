@@ -86,3 +86,18 @@ One line per choice: **choice** — reason.
 - **venv at `/opt/venv` (`UV_PROJECT_ENVIRONMENT`), source mounted at `/app`** — mounting code over `/app` for fast edits can't hide the installed dependencies.
 - **`UV_PYTHON_DOWNLOADS=never`** — uv uses the image's Python 3.12 instead of downloading another one.
 - **`backend-dev` service sits behind a compose profile** — `docker compose up` starts only the real stack; tests are opt-in.
+
+## Phase 7: Agent graph and guardrails
+- **Dependencies injected through `GraphDeps` (predict, retrieve, reasoner) into `build_graph`** — tests run the real graph and guardrails with fakes, without monkeypatching globals; production uses `default_deps()`.
+- **The graph is compiled once (`lru_cache`), and retrieval opens its own short DB session** — one compiled graph is shared by all requests; no request-scoped objects are captured in it.
+- **`redact_pii` overwrites `text` in the state** — the raw input lives only until the first node, so no later node, trace span or graph output holds personal data.
+- **Chunks are shown to the LLM as `K1`, `K2`, `K3` and mapped back to UUIDs** — short labels are copied reliably; unknown labels are passed through so the citation guardrail can count and report them.
+- **Retry appends the validation error to the last user message (no assistant turn replayed)** — "retry with the error appended to the prompt", without replaying thinking blocks from the failed answer.
+- **ML fallback whenever the LLM can't answer (no key, API error, two invalid answers), with `llm_used=false` and a guardrail note** — the request always gets a verdict; the note tells the user why it is less detailed.
+- **Fast-scam confidence = `max(ml, 0.85)` when a hard rule fired, else the ML score; fast-safe confidence = `1 - ml`** — simple, explainable numbers; a hard rule the model agrees with is strong evidence even at ml = 0.5.
+- **SAFE verdicts carry no evidence** — Phase 5 measured that 98% of legit posts match some scam pattern above 0.55, so showing "similar scams" next to SAFE would mislead.
+- **Guardrail overrides append one sentence to the explanation as well as a note** — otherwise an LLM explanation saying "looks genuine" would sit next to a SUSPICIOUS badge.
+- **LLM output trimmed (max 8 red flags × 200 chars, explanation 1,200 chars)** — one verbose answer can't flood the UI or the database.
+- **Policy order: hard-rule override → citation check → low-confidence downgrade** — matches the spec's numbering; both verdict rules only ever move SAFE upward, so their order can't conflict.
+- **`evidence_note = "No matching known scam pattern found"` whenever evidence is empty** — the API says it explicitly instead of the frontend guessing why the list is empty.
+- **Retrieval failure is caught and noted, not fatal** — evidence supports a verdict; losing the KB must not take down analysis.
