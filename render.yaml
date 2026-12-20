@@ -1,0 +1,45 @@
+# Render Blueprint for the HireGuard API (Docker web service, free plan).
+# The frontend is deployed on Vercel, the database on Neon and Redis on Upstash;
+# see "Deployment" in README.md for the full order.
+#
+# Auto-deploy after CI: in the Render dashboard, open the service -> Settings ->
+# Build & Deploy -> Auto-Deploy, and choose "After CI Checks Pass" so a commit that fails
+# GitHub Actions never reaches production. (Set manually; not configured here.)
+services:
+  - type: web
+    name: hireguard-api
+    runtime: docker
+    plan: free
+    region: singapore  # closest Render region to users in India
+    rootDir: backend
+    dockerfilePath: ./Dockerfile  # default target = the "prod" stage
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LLM_PROVIDER
+        value: anthropic
+      - key: LLM_MODEL
+        value: claude-haiku-5-5
+      - key: LLM_EFFORT
+        value: medium
+      - key: LLM_TIMEOUT_SECONDS
+        value: "20"
+      - key: LLM_DAILY_CAP
+        value: "200"
+      - key: LANGFUSE_HOST
+        value: https://cloud.langfuse.com
+      # Secrets and per-deployment values: entered in the dashboard, never committed.
+      - key: DATABASE_URL  # Neon connection string with ?sslmode=require
+        sync: false
+      - key: REDIS_URL  # Upstash TLS URL, starts with rediss://
+        sync: false
+      - key: CORS_ORIGINS  # the Vercel URL, e.g. https://hireguard.vercel.app
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false

@@ -174,3 +174,10 @@ One line per choice: **choice** — reason.
 - **Database tests fail instead of skipping in CI (`REQUIRE_DB=1`)** — locally a missing Postgres skips them for convenience, but in CI a skipped suite would look green.
 - **Caches: uv (keyed on `uv.lock`), npm (keyed on `package-lock.json`) and the fastembed model folder** — the 130 MB embedding model is the slowest download in the job.
 - **Action versions pinned to major tags (`checkout@v4`, `setup-uv@v6`, `setup-node@v4`, `cache@v4`)** — stable majors I could verify; bump deliberately.
+
+## Phase 13: Deployment config and docs
+- **`render.yaml` Blueprint: one Docker web service (`rootDir: backend`, prod stage), free plan, Singapore region, health check `/health`; secrets declared with `sync: false`** — secrets live only in the Render dashboard. Singapore is Render's closest region to India.
+- **"Deploy only after CI passes" is a documented dashboard step (Settings → Auto-Deploy → After CI Checks Pass), not a Blueprint field** — I could not verify the Blueprint key for it, and a wrong key would fail silently or break the Blueprint.
+- **Migrations run in the container entrypoint, not as a Render pre-deploy command** — pre-deploy commands aren't available on the free plan; `alembic upgrade head` is idempotent and fast.
+- **The production knowledge base is loaded from a developer machine (`ingest_kb` with the Neon URL)** — the dataset examples come from the gitignored training split, which never exists on Render.
+- **README documents measured limits** (domain shift, ~96% LLM routing, ~440 MB memory against a 512 MB instance, a spoofable per-IP limit, English only) next to the numbers, rather than only the good results.
