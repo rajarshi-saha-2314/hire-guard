@@ -1,14 +1,17 @@
 # HireGuard developer commands. All backend commands run inside backend/ via uv.
 BACKEND = cd backend &&
 
-.PHONY: install up down dev migrate test test-docker lint format train ingest eval eval-llm frontend
+.PHONY: install up stack down dev migrate test test-docker lint format train ingest ingest-docker review-reports eval eval-llm frontend
 
 install:            ## Install backend + frontend dependencies
 	$(BACKEND) uv sync
 	cd frontend && npm install
 
-up:                 ## Start Postgres + Redis
+up:                 ## Start Postgres + Redis (for running the API/frontend natively)
 	docker compose up -d postgres redis
+
+stack:              ## Build and start everything in Docker: http://localhost:3000
+	docker compose up -d --build
 
 down:
 	docker compose down
@@ -39,6 +42,12 @@ train:              ## Train the TF-IDF + LogisticRegression model
 
 ingest:             ## Embed pattern docs + training-split frauds into pgvector
 	$(BACKEND) uv run python -m scripts.ingest_kb
+
+ingest-docker:      ## Same as ingest, inside Linux (Windows with Smart App Control)
+	docker compose run --rm backend-dev python -m scripts.ingest_kb
+
+review-reports:     ## List user reports waiting for review (approve/reject: see the script)
+	$(BACKEND) uv run python -m scripts.review_reports list
 
 eval:               ## Offline evals that need no API key
 	$(BACKEND) uv run python -m scripts.eval_rag

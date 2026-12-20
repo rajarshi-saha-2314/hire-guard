@@ -26,6 +26,49 @@ services:
       timeout: 3s
       retries: 10
 
+  # The API, built from the same Dockerfile Render uses (prod stage). Runs migrations on start.
+  # Optional keys (ANTHROPIC_API_KEY, LANGFUSE_*) are read from the repo-root .env if present.
+  backend:
+    build:
+      context: ./backend
+      target: prod
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://hireguard:hireguard@postgres:5432/hireguard
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
   # Runs backend tools (pytest, scripts) inside Linux. Needed on Windows machines where
   # Smart App Control blocks some compiled Python wheels (see docs/LEARNINGS.md).
   # Usage: docker compose run --rm backend-dev pytest -q
