@@ -54,6 +54,19 @@ def build_pipeline() -> Pipeline:
     )
 
 
+def strip_for_saving(model: Pipeline) -> Pipeline:
+    """Drop data the model doesn't need at prediction time.
+
+    Older scikit-learn versions keep every term cut by min_df/max_features in
+    `stop_words_` (hundreds of thousands of n-grams here), which can be most of the
+    pickle. It is only for introspection, so it is cleared before saving. sklearn 1.9
+    no longer stores it; the check keeps the artifact small if that ever changes."""
+    tfidf = model.named_steps["tfidf"]
+    if getattr(tfidf, "stop_words_", None) is not None:
+        tfidf.stop_words_ = None
+    return model
+
+
 def split_dataset() -> tuple[pd.DataFrame, pd.DataFrame]:
     df = pd.read_csv(RAW_CSV)
     df["text"] = build_text_series(df)
@@ -90,7 +103,7 @@ def main() -> None:
     model_path = get_settings().model_path
     model_path.parent.mkdir(parents=True, exist_ok=True)
     # compress=3 keeps the artifact small enough to commit to git.
-    joblib.dump(model, model_path, compress=3)
+    joblib.dump(strip_for_saving(model), model_path, compress=3)
     size_mb = model_path.stat().st_size / 1_000_000
 
     metrics.update(

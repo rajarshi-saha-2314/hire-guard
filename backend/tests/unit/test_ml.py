@@ -76,6 +76,27 @@ def test_artifact_loads_only_once(monkeypatch):
     assert predict.is_model_loaded()
 
 
+MAX_ARTIFACT_BYTES = 20 * 1024 * 1024
+
+
+def test_artifact_is_small_enough_to_commit_and_deploy():
+    # GitHub warns above 50 MB and the free Render instance has 512 MB of RAM.
+    assert get_settings().model_path.stat().st_size < MAX_ARTIFACT_BYTES
+
+
+def test_artifact_carries_no_stop_words_payload():
+    tfidf = predict.load_model().named_steps["tfidf"]
+    assert getattr(tfidf, "stop_words_", None) is None
+
+
+def test_strip_for_saving_clears_stop_words():
+    from scripts.train_model import build_pipeline, strip_for_saving
+
+    model = build_pipeline()
+    model.named_steps["tfidf"].stop_words_ = {f"term{i}" for i in range(1000)}
+    assert strip_for_saving(model).named_steps["tfidf"].stop_words_ is None
+
+
 def test_committed_metrics_are_reasonable():
     metrics_path = get_settings().model_path.with_name("metrics.json")
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
