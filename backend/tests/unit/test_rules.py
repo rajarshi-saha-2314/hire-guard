@@ -33,6 +33,7 @@ CASES = {
             "Invest Rs 2000 today and earn 3500 by evening, guaranteed.",
             "An activation fee of 349 applies before you start the work.",
             "No interview needed. Pay 650 for the joining kit and start tomorrow.",
+            "Send ₹300 to unlock the level 2 tasks in your account.",
         ],
         [
             "There is no registration fee at any stage of our hiring process.",

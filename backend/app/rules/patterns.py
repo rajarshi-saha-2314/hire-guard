@@ -52,7 +52,7 @@ R1_PATTERNS = _re(
     r"requested\s+to|asked\s+to)\s+(?:pay|deposit|transfer)\b",
     rf"\b(?:pay|deposit|transfer|send)\s+(?:only\s+)?{_MONEY}\s*\d[\d,]*.{{0,40}}?"
     r"\b(?:to|for|as)\s+(?:confirm|book|reserve|secure|block|activate|register|"
-    r"registration|process|verify|complete|get)",
+    r"registration|process|verify|complete|get|unlock|start|join|access|upgrade|withdraw)",
     rf"{_MONEY}\s*\d[\d,]*\s*(?:/-)?\s*(?:fully\s+)?refundable",
     # Amount without a currency sign: "pay 999 for the ID card", "transfer 1500 to"
     # (only as an instruction, so "we pay 50000 to interns" doesn't match)
