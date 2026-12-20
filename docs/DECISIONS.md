@@ -51,3 +51,17 @@ One line per choice: **choice** — reason.
 - **`joblib.dump(..., compress=3)`** — the artifact is 1.0 MB, far below the 20 MB limit, so it can live in git and ship inside the Docker image.
 - **Model loaded once with `lru_cache(maxsize=1)` and warmed in the FastAPI lifespan** — avoids reloading per request and moves the load cost out of the first user's request.
 - **`/health` reports degraded (503) when the model isn't loaded** — the API can't give ML scores without it, so a deploy missing the artifact should fail its health check.
+
+## Phase 5: RAG
+- **50 curated pattern docs, each under ~380 characters** — one doc becomes one chunk, so one retrieved chunk is one complete, citable explanation.
+- **The doc title is embedded together with the body** — the title is the densest summary of the pattern and helps matching.
+- **Front matter parsed by a 10-line function instead of adding PyYAML** — the format is flat `key: value`; no extra dependency needed.
+- **Ingestion syncs by `doc_id`: unchanged docs skipped, changed replaced, removed deleted** — re-runs take ~5 s instead of ~5 min of re-embedding, and never duplicate.
+- **Only fraudulent rows of the *training* split are ingested as `dataset`** — retrieving test posts would leak labels into the pipeline eval.
+- **Dataset ingestion is skipped (not failed) when `train.csv` is missing** — CI never has the dataset.
+- **`official` docs must have `source_url` or ingestion fails** — HireGuard must never present an official-looking source without a real link.
+- **BGE query instruction prefix on queries only (config `embedding_query_prefix`)** — the model card recommends it for query→passage search; measured recall@3 0.54 → 0.70.
+- **Retriever searches "patterns" (curated, official) and "examples" (dataset, user_report) separately; examples get 1 of the 3 slots** — 3,294 example chunks crowded out 50 pattern docs; measured recall@3 0.70 → 0.96. Patterns explain *why*, examples show *what it looks like*.
+- **`SET LOCAL hnsw.iterative_scan = strict_order` before filtered vector search** — HNSW filters after the index scan; with the index in use, 30/50 filtered queries returned fewer than 3 rows. pgvector ≥ 0.8 (local image and Neon) supports it.
+- **`min_similarity` kept at the spec's 0.55** — measured: it removes off-topic text (median 0.48) but not legit job posts (median 0.62). Retrieved evidence therefore means "resembles a pattern", not "is a scam"; the verdict never relies on retrieval alone.
+- **Did not edit the pattern docs or queries to fix the last 2 misses** — they are genuinely ambiguous; tuning the KB to the eval set would overfit it.

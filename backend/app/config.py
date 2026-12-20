@@ -60,7 +60,11 @@ class Settings(BaseSettings):
     # --- RAG ---
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dim: int = 384
+    # Where fastembed stores the ONNX model; the Docker image pre-downloads it here.
+    fastembed_cache_dir: Path = BACKEND_DIR / ".fastembed_cache"
+    embedding_query_prefix: str = "Represent this sentence for searching relevant passages: "
     rag_top_k: int = 3
+    rag_example_slots: int = 1  # of top_k, how many may be raw scam examples (dataset/reports)
     rag_min_similarity: float = 0.55
     chunk_size: int = 500
     chunk_overlap: int = 50
