@@ -1,9 +1,26 @@
 from fastapi import APIRouter
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
+
+from app.cache.redis_client import check_redis
+from app.db.session import check_db
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health")
-async def health() -> dict:
-    # Phase 1: liveness only. DB/Redis/model checks are added once those exist.
-    return {"status": "ok"}
+async def health() -> JSONResponse:
+    # The DB driver is synchronous, so run it in a thread to keep the event loop free.
+    db_ok = await run_in_threadpool(check_db)
+    redis_ok = await check_redis()
+    model_loaded = False  # wired to the ML model in Phase 4
+
+    healthy = db_ok and redis_ok
+    body = {
+        "status": "ok" if healthy else "degraded",
+        "db": db_ok,
+        "redis": redis_ok,
+        "model_loaded": model_loaded,
+    }
+    # 503 lets Docker/Render health checks notice a broken dependency.
+    return JSONResponse(body, status_code=200 if healthy else 503)

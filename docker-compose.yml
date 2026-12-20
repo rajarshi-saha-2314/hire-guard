@@ -6,7 +6,8 @@ services:
       POSTGRES_PASSWORD: hireguard
       POSTGRES_DB: hireguard
     ports:
-      - "5432:5432"
+      # Host port 5433 avoids clashing with other local Postgres instances.
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

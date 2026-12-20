@@ -1,0 +1,88 @@
+"""All configuration in one place. Values come from environment variables (or a .env file).
+
+Thresholds live here too, so tuning the pipeline never needs a code change.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+REPO_DIR = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        # The repo-root .env is used locally; in Docker/Render real env vars are set instead.
+        env_file=(REPO_DIR / ".env", BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # --- App ---
+    app_env: str = "development"
+    cors_origins: str = "http://localhost:3000"
+
+    # --- Storage ---
+    database_url: str = "postgresql+psycopg://hireguard:hireguard@localhost:5433/hireguard"
+    redis_url: str = "redis://localhost:6379/0"
+
+    # --- LLM ---
+    llm_provider: str = "anthropic"  # "anthropic" or "openai"
+    llm_model: str = "claude-haiku-5-5"
+    llm_temperature: float = 0.0  # deterministic answers make verdicts reproducible
+    llm_timeout_seconds: float = 30.0
+    anthropic_api_key: str = ""
+    openai_api_key: str = ""
+
+    # --- LangFuse ---
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
+    reasoner_prompt_name: str = "hireguard-reasoner"
+    prompt_cache_ttl_seconds: int = 300
+
+    # --- Input limits ---
+    min_input_chars: int = 20
+    max_input_chars: int = 10_000
+
+    # --- Routing thresholds (see agent/routing.py) ---
+    fast_scam_ml_with_hard_rule: float = 0.5  # hard rule + ml >= this -> fast_scam
+    fast_scam_ml_alone: float = 0.9  # ml >= this alone -> fast_scam
+    fast_safe_ml_max: float = 0.15  # no rules + ml <= this -> fast_safe
+
+    # --- Guardrails ---
+    low_confidence_threshold: float = 0.6  # SAFE below this becomes SUSPICIOUS
+    fallback_scam_threshold: float = 0.7  # ML fallback: >= this is SCAM
+    fallback_suspicious_threshold: float = 0.3  # ML fallback: >= this is SUSPICIOUS
+
+    # --- RAG ---
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_dim: int = 384
+    rag_top_k: int = 3
+    rag_min_similarity: float = 0.55
+    chunk_size: int = 500
+    chunk_overlap: int = 50
+
+    # --- ML ---
+    model_path: Path = BACKEND_DIR / "app" / "ml" / "artifacts" / "model.joblib"
+
+    # --- Cache and rate limit ---
+    verdict_cache_ttl_seconds: int = 24 * 60 * 60
+    rate_limit_requests: int = 10
+    rate_limit_window_seconds: int = 60
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        return bool(self.langfuse_public_key and self.langfuse_secret_key)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    # Cached so the .env file is read once per process.
+    return Settings()
