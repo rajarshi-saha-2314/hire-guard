@@ -43,7 +43,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · design decisions: [
 | Cache / limits | Redis: 24 h verdict cache (keyed by text + model, prompt and rules versions), per-IP rate limit, daily LLM cap |
 | Observability | LangFuse (traces, token cost, prompt versions; PII-masked) |
 | Frontend | Next.js 16 (App Router), React 19, Tailwind CSS 4, TypeScript |
-| Evals | Custom recall@3 / pipeline evals, RAGAS (faithfulness, context relevance) |
+| Evals | Custom recall@3 / pipeline evals, RAGAS (faithfulness, context relevance, answer relevancy) judged by the app's own LLM client with local fastembed embeddings |
 | Infra | Docker, GitHub Actions, Render, Vercel, Neon, Upstash |
 
 ## Run it locally
