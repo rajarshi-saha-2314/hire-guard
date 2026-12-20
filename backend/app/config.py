@@ -31,8 +31,12 @@ class Settings(BaseSettings):
     # --- LLM ---
     llm_provider: str = "anthropic"  # "anthropic" or "openai"
     llm_model: str = "claude-haiku-5-5"
-    llm_temperature: float = 0.0  # deterministic answers make verdicts reproducible
-    llm_timeout_seconds: float = 30.0
+    # No temperature setting: Claude Haiku 5.5 rejects non-default sampling parameters.
+    # Effort is the supported knob (how much the model thinks); Haiku 5.5 defaults to medium,
+    # so it is set explicitly here to keep behaviour stable across model updates.
+    llm_effort: str = "medium"
+    llm_max_tokens: int = 8000  # includes thinking tokens; a cap, not a cost
+    llm_timeout_seconds: float = 60.0
     anthropic_api_key: str = ""
     openai_api_key: str = ""
 

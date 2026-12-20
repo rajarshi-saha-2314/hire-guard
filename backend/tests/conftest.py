@@ -13,6 +13,11 @@ from sqlalchemy.engine import make_url
 
 from app.config import Settings, get_settings
 
+# Tests must never call a paid API or send data to LangFuse, even when a developer's .env
+# holds real keys: real environment variables override .env, so blank them here.
+for _key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"):
+    os.environ[_key] = ""
+
 _base_url = make_url(Settings().database_url)
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or _base_url.set(
     database="hireguard_test"
@@ -67,3 +72,20 @@ def db_session(migrated_db):
         session.close()
         with engine.begin() as conn:
             conn.execute(text(f"TRUNCATE {TABLES} CASCADE"))
+
+
+@pytest.fixture
+def set_env(monkeypatch):
+    """Override settings for one test: set_env(LLM_PROVIDER="openai", ...)."""
+    from app.observability.tracing import get_langfuse
+
+    def apply(**values: str) -> None:
+        for key, value in values.items():
+            monkeypatch.setenv(key, value)
+        get_settings.cache_clear()
+        get_langfuse.cache_clear()
+
+    yield apply
+    monkeypatch.undo()
+    get_settings.cache_clear()
+    get_langfuse.cache_clear()

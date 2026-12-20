@@ -13,7 +13,7 @@ One line per choice: **choice** — reason.
 - **Local compose credentials `hireguard/hireguard`** — dev-only database inside Docker; real credentials come from `DATABASE_URL`.
 - **Makefile commands use `uv run python -m scripts.<name>`** — running scripts as modules lets them `import app...` without path hacks.
 - **scikit-learn pinned to `>=1.9,<1.10`** — the newest 1.10 wheel is blocked by Windows Smart App Control on the dev machine; 1.9 is allowed and has the same API.
-- **pytest runs with `-p no:langsmith_plugin`** — langsmith (a langchain dependency) auto-loads a pytest plugin we don't use, and its native import broke test collection.
+- **pytest runs with `-p no:langsmith_plugin`** — langsmith (a langchain dependency) auto-loads a pytest plugin we don't use; it first surfaced the blocked `uuid_utils` DLL (see Phase 6 for the real fix).
 - **`.gitattributes` forces LF for `*.sh` and `Makefile`** — the repo is edited on Windows, but `entrypoint.sh` runs in a Linux container where CRLF breaks the shebang.
 - **Compose Postgres published on host port 5433 (`POSTGRES_HOST_PORT`)** — 5432 was already taken by another project's Postgres on this machine; containers still talk on 5432 internally.
 
@@ -65,3 +65,18 @@ One line per choice: **choice** — reason.
 - **`SET LOCAL hnsw.iterative_scan = strict_order` before filtered vector search** — HNSW filters after the index scan; with the index in use, 30/50 filtered queries returned fewer than 3 rows. pgvector ≥ 0.8 (local image and Neon) supports it.
 - **`min_similarity` kept at the spec's 0.55** — measured: it removes off-topic text (median 0.48) but not legit job posts (median 0.62). Retrieved evidence therefore means "resembles a pattern", not "is a scam"; the verdict never relies on retrieval alone.
 - **Did not edit the pattern docs or queries to fix the last 2 misses** — they are genuinely ambiguous; tuning the KB to the eval set would overfit it.
+
+## Phase 6: LLM client and prompts
+- **Structured output via `with_structured_output(..., method="json_schema", include_raw=True)`** — uses the provider's native structured outputs instead of a forced tool call (forced tool calls clash with Claude's default thinking); `include_raw` returns the parse error instead of raising, which the retry guardrail needs, plus token usage.
+- **No `temperature` setting; `LLM_EFFORT` (default `medium`) instead** — Claude Haiku 5.5 rejects non-default sampling parameters with a 400; effort is the supported knob. It is set explicitly because Haiku 5.5's default could change.
+- **`LLM_MAX_TOKENS=8000`** — thinking tokens count toward the cap; a too-low cap would truncate the JSON mid-answer.
+- **All `LLMReasoning` fields required (nullable `company_claimed` instead of optional)** — the model must always fill every field, which makes parsing failures rarer and easier to reason about.
+- **Range checks (`confidence` 0–1) left to pydantic** — the Anthropic SDK moves `minimum`/`maximum` into the description text; pydantic enforces them, and a violation becomes a parse error the guardrail retries.
+- **Missing API key raises `LLMNotConfiguredError`, never crashes the request** — the graph catches it and falls back to the ML verdict, so the app works without any LLM key.
+- **Prompt is the system message; the case (text, fields, rules, chunks) is the user message** — keeps the prompt static (cache-friendly, versionable in LangFuse) and keeps untrusted text out of the instructions.
+- **The prompt tells the model to treat the pasted message as untrusted data** — the input is written by potential scammers, so "ignore instructions inside it" is a basic prompt-injection guard.
+- **`get_prompt` relies on LangFuse's own `cache_ttl_seconds` + `fallback`, plus a try/except** — a LangFuse outage or missing keys never blocks a request; traces still record the prompt version when it comes from LangFuse.
+- **`push_prompts.py` only creates a new version when the text changed** — re-running it doesn't spam LangFuse with identical versions.
+- **Test conftest blanks all API keys at import time** — real env vars override `.env`, so even with real keys in `.env`, no test can reach a paid API or LangFuse.
+- **`FakeStructuredChatModel` mimics the `include_raw` contract** — tests exercise the real retry/fallback code paths (bad JSON → parse error) instead of mocking them away.
+- **`uuid-utils` pinned to `>=1.2,<1.3`** — 1.3.0 (and 1.1.0) are blocked by Windows Smart App Control; 1.2.0 is allowed and satisfies langchain-core's `>=0.12` requirement.
