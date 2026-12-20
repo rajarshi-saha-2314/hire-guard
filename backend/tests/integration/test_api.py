@@ -1,0 +1,153 @@
+"""API integration tests: httpx AsyncClient + fakeredis + the test Postgres.
+The LLM is never called for real (keys are blanked in conftest)."""
+
+import fakeredis
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+
+from app.agent.graph import build_graph, default_deps
+from app.agent.nodes import GraphDeps
+from app.cache.redis_client import set_redis
+from app.db.models import KBChunk, UserReport, Verdict
+from app.main import app
+from app.services import analyzer
+from tests.unit.test_graph import FEE_CHUNK, SCAM_TEXT, VAGUE_TEXT
+
+
+class Counter:
+    def __init__(self, score: float):
+        self.score, self.calls = score, 0
+
+    def __call__(self, _text: str) -> float:
+        self.calls += 1
+        return self.score
+
+
+@pytest.fixture
+def predict():
+    return Counter(0.6)
+
+
+@pytest.fixture
+async def client(db_session, monkeypatch, predict):
+    set_redis(fakeredis.FakeAsyncRedis(decode_responses=True))
+    deps = GraphDeps(
+        predict=predict,
+        retrieve=lambda _text: [FEE_CHUNK],
+        # The real factory: with blank keys it raises LLMNotConfiguredError -> ML fallback.
+        reasoner=default_deps().reasoner,
+    )
+    graph = build_graph(deps)
+    monkeypatch.setattr(analyzer, "get_graph", lambda: graph)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+    set_redis(None)
+
+
+async def test_analyze_returns_verdict_and_stores_only_redacted_text(client, db_session):
+    response = await client.post("/api/analyze", json={"text": SCAM_TEXT})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["verdict"] == "SCAM" and body["path"] == "fast_scam"
+    assert body["cached"] is False and body["verdict_id"]
+
+    row = db_session.get(Verdict, body["verdict_id"])
+    assert "<PHONE>" in row.input_redacted and "<EMAIL@gmail.com>" in row.input_redacted
+    assert "9876543210" not in row.input_redacted and "priya.hr" not in row.input_redacted
+    assert row.rule_hits[0]["id"] == "R1_FEE_REQUEST"
+
+
+async def test_verdict_can_be_fetched(client):
+    created = (await client.post("/api/analyze", json={"text": SCAM_TEXT})).json()
+    fetched = await client.get(f"/api/verdicts/{created['verdict_id']}")
+    assert fetched.status_code == 200
+    body = fetched.json()
+    for key in ("verdict", "confidence", "path", "explanation", "red_flags", "evidence"):
+        assert body[key] == created[key]
+
+
+async def test_unknown_and_invalid_verdict_ids(client):
+    missing = await client.get("/api/verdicts/00000000-0000-0000-0000-000000000000")
+    assert missing.status_code == 404
+    assert (await client.get("/api/verdicts/not-a-uuid")).status_code == 422
+
+
+async def test_cache_hit_skips_the_pipeline(client, predict):
+    first = (await client.post("/api/analyze", json={"text": SCAM_TEXT})).json()
+    # Same message with different spacing and case is the same forwarded scam.
+    variant = "  " + SCAM_TEXT.upper().replace(" ", "   ") + "\n"
+    second = (await client.post("/api/analyze", json={"text": variant})).json()
+    assert second["cached"] is True
+    assert second["verdict_id"] == first["verdict_id"]
+    assert predict.calls == 1
+
+
+async def test_rate_limit_returns_429(client, set_env):
+    set_env(RATE_LIMIT_REQUESTS="3")
+    codes = [
+        (await client.post("/api/analyze", json={"text": SCAM_TEXT})).status_code for _ in range(4)
+    ]
+    assert codes == [200, 200, 200, 429]
+    limited = await client.post("/api/analyze", json={"text": SCAM_TEXT})
+    assert int(limited.headers["Retry-After"]) >= 1
+
+
+async def test_input_length_is_validated(client):
+    assert (await client.post("/api/analyze", json={"text": "too short"})).status_code == 422
+    too_long = "a" * 10_001
+    assert (await client.post("/api/analyze", json={"text": too_long})).status_code == 422
+
+
+async def test_uncertain_path_without_llm_key_falls_back_to_ml(client, predict):
+    predict.score = 0.5
+    body = (await client.post("/api/analyze", json={"text": VAGUE_TEXT})).json()
+    assert body["path"] == "llm" and body["llm_used"] is False
+    assert body["verdict"] == "SUSPICIOUS"
+    assert any("not configured" in note for note in body["guardrail_notes"])
+
+
+async def test_redis_outage_does_not_break_analysis(client):
+    class DownRedis:
+        async def get(self, *a, **k):
+            raise ConnectionError("redis down")
+
+        incr = expire = set = get
+
+    set_redis(DownRedis())
+    response = await client.post("/api/analyze", json={"text": SCAM_TEXT})
+    assert response.status_code == 200 and response.json()["cached"] is False
+
+
+async def test_scam_report_is_stored_redacted_and_added_to_kb(client, db_session):
+    verdict = (await client.post("/api/analyze", json={"text": SCAM_TEXT})).json()
+    response = await client.post(
+        "/api/reports",
+        json={"text": SCAM_TEXT, "user_label": "scam", "verdict_id": verdict["verdict_id"]},
+    )
+    assert response.status_code == 201
+    assert response.json()["added_to_knowledge_base"] is True
+
+    report = db_session.scalars(select(UserReport)).one()
+    assert "9876543210" not in report.text_redacted and "<PHONE>" in report.text_redacted
+    assert str(report.verdict_id) == verdict["verdict_id"]
+    chunk = db_session.scalars(select(KBChunk).where(KBChunk.source_type == "user_report")).one()
+    assert chunk.doc_id == f"user_report:{report.id}" and "<PHONE>" in chunk.content
+
+
+async def test_legit_report_is_not_added_to_kb(client, db_session):
+    response = await client.post("/api/reports", json={"text": VAGUE_TEXT, "user_label": "legit"})
+    assert response.status_code == 201 and response.json()["added_to_knowledge_base"] is False
+    assert db_session.scalars(select(KBChunk)).all() == []
+
+
+async def test_report_with_unknown_verdict_is_404(client):
+    response = await client.post(
+        "/api/reports",
+        json={
+            "text": SCAM_TEXT,
+            "user_label": "scam",
+            "verdict_id": "00000000-0000-0000-0000-000000000000",
+        },
+    )
+    assert response.status_code == 404

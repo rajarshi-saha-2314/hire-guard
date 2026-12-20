@@ -101,3 +101,17 @@ One line per choice: **choice** — reason.
 - **Policy order: hard-rule override → citation check → low-confidence downgrade** — matches the spec's numbering; both verdict rules only ever move SAFE upward, so their order can't conflict.
 - **`evidence_note = "No matching known scam pattern found"` whenever evidence is empty** — the API says it explicitly instead of the frontend guessing why the list is empty.
 - **Retrieval failure is caught and noted, not fatal** — evidence supports a verdict; losing the KB must not take down analysis.
+
+## Phase 8: API, cache, rate limit, tracing
+- **`services/analyzer.py` holds the whole request flow (cache → graph → persist → cache store); routes stay 3 lines** — one readable place to explain what a request does.
+- **The graph + persistence run in one `run_in_threadpool` call** — they are sync and CPU-bound (ML, embeddings, psycopg); the event loop stays free for Redis and other requests.
+- **Cache key = sha256 of whitespace-collapsed, lower-cased text, prefixed with `CACHE_VERSION`** — forwarded scams differ only in spacing/case; bumping the version invalidates all cached verdicts after a model or prompt change.
+- **Redis failures are a cache miss and an unenforced rate limit (fail open), logged as warnings** — Redis protects cost and speed; it is not worth an outage.
+- **Rate limit key includes the route path** — `/api/analyze` and `/api/reports` each get 10/min per IP instead of sharing one budget.
+- **uvicorn runs with `--proxy-headers --forwarded-allow-ips "*"`** — behind Render's proxy every request would otherwise come from the proxy's IP and share one rate limit. Render's proxy addresses aren't fixed, hence `*`; the app has no IP-based trust beyond rate limiting.
+- **Migration 0002 adds `guardrail_notes` and `company_claimed` to `verdicts`** — `GET /api/verdicts/{id}` must return what the user saw; the spec's columns had no place for them.
+- **LangFuse client created with `mask=mask_pii`** — the graph's *input* still holds the raw message (the first node redacts it), and the LangChain callback traces that input; the mask redacts every string before it leaves the server.
+- **One root `analyze` span per request + LangGraph node spans via `CallbackHandler` + one `guardrail_override` event per note** — the path, ML score, rule hits and overrides are visible on the trace; token usage and cost come from the callback's generation span.
+- **Persisting a verdict is part of the request; a DB failure returns 500** — `verdict_id` is needed for reports and sharing, and silently dropping writes would hide a real outage.
+- **User reports labelled "scam" are embedded as `user_report` examples immediately** — feedback improves retrieval without a redeploy. Known risk: report poisoning. Mitigation for now: reports only ever fill the 1 "example" slot, never the pattern slots, and are rate-limited; moderation is future work.
+- **Unknown `verdict_id` in a report → 404** — linking feedback to a verdict that doesn't exist is a client bug worth surfacing.

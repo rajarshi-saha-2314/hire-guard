@@ -4,10 +4,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import health
+from app.api.routes import analyze, health, reports
 from app.cache.redis_client import close_redis
 from app.config import get_settings
 from app.ml.predict import load_model
+from app.observability import tracing
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +21,9 @@ async def lifespan(app: FastAPI):
     except FileNotFoundError:
         logger.warning("ML model artifact missing; run `make train`. /health will report it.")
     yield
-    # Close pooled connections cleanly on shutdown.
+    # Close pooled connections and send any buffered traces before the process exits.
     await close_redis()
+    tracing.flush()
 
 
 settings = get_settings()
@@ -34,3 +36,5 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 app.include_router(health.router)
+app.include_router(analyze.router)
+app.include_router(reports.router)
