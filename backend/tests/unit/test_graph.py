@@ -91,13 +91,20 @@ def test_fast_scam_ml_alone():
     assert state["path"] == "fast_scam" and state["verdict"] == "SCAM"
 
 
-def test_fast_safe_no_rules_low_ml():
-    state, _ = run(LEGIT_TEXT, ml=0.05)
+def test_fast_safe_no_rules_low_ml_no_kb_match():
+    state, _ = run(LEGIT_TEXT, ml=0.05, chunks=(WEAK_CHUNK,))  # best match 0.40 < 0.55
     assert state["path"] == "fast_safe"
     assert state["verdict"] == "SAFE" and state["confidence"] == 0.95
     # Retrieval similarity is high for any job text, so SAFE shows no "evidence".
     assert state["evidence"] == [] and state["evidence_note"] == NO_MATCH_NOTE
     assert state["red_flags"] == []
+
+
+def test_kb_match_blocks_fast_safe():
+    """Domain shift: a low ML score is not enough when the text resembles a known scam."""
+    state, _ = run(LEGIT_TEXT, ml=0.05, chunks=(FEE_CHUNK,), llm=[llm_answer(verdict="SAFE")])
+    assert state["top_similarity"] == FEE_CHUNK.similarity
+    assert state["path"] == "llm" and state["llm_used"] is True
 
 
 def test_uncertain_goes_to_llm():
@@ -200,12 +207,19 @@ def test_confident_safe_is_kept():
     assert state["guardrail_notes"] == []
 
 
+def no_llm():
+    raise LLMNotConfiguredError("ANTHROPIC_API_KEY is not set")
+
+
 def test_retrieval_failure_does_not_break_analysis():
     def broken(_text):
         raise ConnectionError("db down")
 
-    state, _ = run(LEGIT_TEXT, ml=0.05, retrieve=broken)
-    assert state["verdict"] == "SAFE"
+    # Without the KB we can't rule out a known pattern, so it is not fast-tracked as SAFE;
+    # with no LLM key either, the ML fallback still answers.
+    state, _ = run(LEGIT_TEXT, ml=0.05, retrieve=broken, reasoner=no_llm)
+    assert state["path"] == "llm" and state["top_similarity"] is None
+    assert state["verdict"] in ("SAFE", "SUSPICIOUS")
     assert "Knowledge base unavailable." in state["guardrail_notes"]
 
 
@@ -217,19 +231,23 @@ SOFT = RuleHit(id="R5_URGENCY", severity="soft", message="m", evidence="e")
 
 
 @pytest.mark.parametrize(
-    "hits,ml,expected",
+    "hits,ml,top_sim,expected",
     [
-        ([HARD], 0.5, "fast_scam"),  # boundary: hard rule + ml exactly 0.5
-        ([HARD], 0.49, "llm"),
-        ([], 0.9, "fast_scam"),  # boundary: ml alone exactly 0.9
-        ([SOFT], 0.89, "llm"),
-        ([], 0.15, "fast_safe"),  # boundary: exactly 0.15
-        ([], 0.16, "llm"),
-        ([SOFT], 0.01, "llm"),  # any rule hit blocks fast_safe
+        ([HARD], 0.5, 0.9, "fast_scam"),  # boundary: hard rule + ml exactly 0.5
+        ([HARD], 0.49, 0.9, "llm"),
+        ([], 0.9, 0.9, "fast_scam"),  # boundary: ml alone exactly 0.9
+        ([SOFT], 0.89, 0.9, "llm"),
+        ([], 0.15, 0.30, "fast_safe"),  # boundary: exactly 0.15, no KB match
+        ([], 0.16, 0.30, "llm"),
+        ([SOFT], 0.01, 0.30, "llm"),  # any rule hit blocks fast_safe
+        ([], 0.01, 0.55, "llm"),  # boundary: a KB match at min_similarity blocks fast_safe
+        ([], 0.01, 0.5499, "fast_safe"),
+        ([], 0.01, None, "llm"),  # retrieval failed: unknown blocks fast_safe
+        ([], 0.0, 0.0, "fast_safe"),  # empty KB result
     ],
 )
-def test_routing_thresholds(hits, ml, expected):
-    assert decide_path(hits, ml) == expected
+def test_routing_thresholds(hits, ml, top_sim, expected):
+    assert decide_path(hits, ml, top_sim) == expected
 
 
 @pytest.mark.parametrize(

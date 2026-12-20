@@ -67,6 +67,7 @@ class AnalysisTrace:
                 "path": state.get("path"),
                 "llm_used": state.get("llm_used"),
                 "ml_score": state.get("ml_score"),
+                "top_similarity": state.get("top_similarity"),
                 "rule_hits": [h.id for h in state.get("rule_hits", [])],
                 "guardrail_notes": notes,
                 "llm_usage": state.get("llm_usage"),

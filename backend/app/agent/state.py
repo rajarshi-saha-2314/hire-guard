@@ -21,6 +21,7 @@ class AnalysisState(TypedDict, total=False):
     rule_hits: list[RuleHit]
     ml_score: float
     retrieved: list[RetrievedChunk]
+    top_similarity: float | None  # best KB match; None if retrieval failed
     path: Path
 
     # result

@@ -115,18 +115,22 @@ def make_ml_score_node(deps: GraphDeps):
 def make_retrieve_node(deps: GraphDeps):
     def retrieve_similar_scams(state: AnalysisState) -> AnalysisState:
         try:
-            return {"retrieved": deps.retrieve(state["text"])}
+            chunks = deps.retrieve(state["text"])
         except Exception:
             # Retrieval is supporting evidence; losing it must not fail the whole analysis.
+            # top_similarity stays unknown (None), which blocks the fast SAFE path.
             logger.exception("Retrieval failed; continuing without evidence")
             notes = [*state.get("guardrail_notes", []), "Knowledge base unavailable."]
-            return {"retrieved": [], "guardrail_notes": notes}
+            return {"retrieved": [], "top_similarity": None, "guardrail_notes": notes}
+        top = max((c.similarity for c in chunks), default=0.0)
+        return {"retrieved": chunks, "top_similarity": round(top, 4)}
 
     return retrieve_similar_scams
 
 
 def route_node(state: AnalysisState) -> AnalysisState:
-    return {"path": decide_path(state["rule_hits"], state["ml_score"])}
+    path = decide_path(state["rule_hits"], state["ml_score"], state.get("top_similarity"))
+    return {"path": path}
 
 
 def route_after(state: AnalysisState) -> str:
