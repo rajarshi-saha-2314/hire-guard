@@ -12,6 +12,7 @@ from app.cache.redis_client import set_redis
 from app.db.models import KBChunk, UserReport, Verdict
 from app.main import app
 from app.services import analyzer
+from app.services.versions import Versions
 from tests.unit.test_graph import FEE_CHUNK, SCAM_TEXT, VAGUE_TEXT
 
 pytestmark = pytest.mark.usefixtures("pinned_thresholds")
@@ -83,6 +84,22 @@ async def test_cache_hit_skips_the_pipeline(client, predict):
     assert second["cached"] is True
     assert second["verdict_id"] == first["verdict_id"]
     assert predict.calls == 1
+
+
+async def test_new_prompt_or_model_version_invalidates_the_cache(client, predict, monkeypatch):
+    first = (await client.post("/api/analyze", json={"text": SCAM_TEXT})).json()
+    assert first["cached"] is False
+    assert (await client.post("/api/analyze", json={"text": SCAM_TEXT})).json()["cached"]
+
+    real = analyzer.current_versions()
+    monkeypatch.setattr(analyzer, "current_versions", lambda: Versions(real.model, "langfuse-v99"))
+    after_prompt_change = (await client.post("/api/analyze", json={"text": SCAM_TEXT})).json()
+    assert after_prompt_change["cached"] is False
+
+    monkeypatch.setattr(analyzer, "current_versions", lambda: Versions("retrained", real.prompt))
+    after_retrain = (await client.post("/api/analyze", json={"text": SCAM_TEXT})).json()
+    assert after_retrain["cached"] is False
+    assert predict.calls == 3  # the pipeline ran again each time
 
 
 async def test_rate_limit_returns_429(client, set_env):

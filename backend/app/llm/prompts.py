@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 PROMPTS_DIR = BACKEND_DIR / "prompts"
 # LangFuse prompt name -> local fallback file.
 PROMPT_FILES = {"hireguard-reasoner": "reasoner.md"}
+REASONER_PROMPT = "hireguard-reasoner"
 
 
 @dataclass(frozen=True)

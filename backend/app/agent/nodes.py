@@ -19,14 +19,12 @@ from app.extraction.fields import ExtractedFields
 from app.guardrails.output_validator import invoke_with_retry, ml_fallback_verdict
 from app.guardrails.policy import apply_policies, to_evidence
 from app.llm.client import LLMBudgetExceededError, LLMNotConfiguredError, is_timeout
-from app.llm.prompts import get_prompt
+from app.llm.prompts import REASONER_PROMPT, get_prompt
 from app.rag.retriever import RetrievedChunk
 from app.rules.engine import RuleHit, has_hard_hit, run_rules
 from app.schemas.analyze import RedFlag
 
 logger = logging.getLogger(__name__)
-
-REASONER_PROMPT = "hireguard-reasoner"
 
 
 @dataclass

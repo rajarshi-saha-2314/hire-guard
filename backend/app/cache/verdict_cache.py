@@ -16,8 +16,9 @@ from app.schemas.analyze import AnalyzeResponse
 
 logger = logging.getLogger(__name__)
 
-# Bump to invalidate every cached verdict after a model, prompt or rule change.
-CACHE_VERSION = "v1"
+# Model and prompt changes invalidate the cache automatically (they are part of the key).
+# Bump this for changes they don't capture: the response schema, rules or policies.
+CACHE_VERSION = "v2"
 
 
 def normalize(text: str) -> str:
@@ -26,7 +27,15 @@ def normalize(text: str) -> str:
 
 
 def text_hash(text: str) -> str:
+    """Hash of the normalised text alone (stored on the verdict row)."""
     return hashlib.sha256(normalize(text).encode("utf-8")).hexdigest()
+
+
+def cache_digest(text: str, model_version: str, prompt_version: str) -> str:
+    """sha256(normalised text + model version + prompt version): a new model or prompt
+    never serves an answer produced by the old one."""
+    material = "\n".join((normalize(text), model_version, prompt_version))
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 def _key(digest: str) -> str:

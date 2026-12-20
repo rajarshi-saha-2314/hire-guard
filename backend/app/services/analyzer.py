@@ -22,6 +22,7 @@ from app.extraction.fields import extract_fields
 from app.guardrails.pii import redact_pii
 from app.observability.tracing import trace_analysis
 from app.schemas.analyze import AnalyzeResponse
+from app.services.versions import current_versions
 
 logger = logging.getLogger(__name__)
 
@@ -84,14 +85,16 @@ def run_pipeline(graph_input: AnalysisState, digest: str) -> AnalyzeResponse:
 
 async def analyze(raw_text: str) -> AnalyzeResponse:
     graph_input = prepare_input(raw_text)
-    digest = verdict_cache.text_hash(graph_input["text"])
+    text = graph_input["text"]
+    versions = await run_in_threadpool(current_versions)  # may read LangFuse's prompt cache
+    key = verdict_cache.cache_digest(text, versions.model, versions.prompt)
 
-    cached = await verdict_cache.get_cached(digest)
+    cached = await verdict_cache.get_cached(key)
     if cached is not None:
         return cached.model_copy(update={"cached": True})
 
-    response = await run_in_threadpool(run_pipeline, graph_input, digest)
-    await verdict_cache.store(digest, response)
+    response = await run_in_threadpool(run_pipeline, graph_input, verdict_cache.text_hash(text))
+    await verdict_cache.store(key, response)
     return response
 
 
