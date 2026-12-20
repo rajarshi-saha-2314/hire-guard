@@ -115,3 +115,13 @@ One line per choice: **choice** — reason.
 - **Persisting a verdict is part of the request; a DB failure returns 500** — `verdict_id` is needed for reports and sharing, and silently dropping writes would hide a real outage.
 - **User reports labelled "scam" are embedded as `user_report` examples immediately** — feedback improves retrieval without a redeploy. Known risk: report poisoning. Mitigation for now: reports only ever fill the 1 "example" slot, never the pattern slots, and are rate-limited; moderation is future work.
 - **Unknown `verdict_id` in a report → 404** — linking feedback to a verdict that doesn't exist is a client bug worth surfacing.
+
+## Phase 9: Frontend
+- **One client component (`Analyzer`) under a static server page** — the page shell, header and footer prerender as static HTML; only the form, result and report button ship as client JS.
+- **Typed `fetch` wrapper (`lib/api.ts`) with a 90 s timeout and friendly messages for 429/422/network errors** — the free backend's cold start is about a minute, so a shorter timeout would fail the first request of the day.
+- **"Waking up the server, this can take up to a minute…" after 5 s of waiting** — a slow first request then reads as expected rather than broken.
+- **Evidence titles link only when `source_url` is set** — the backend only stores real URLs; the UI never builds one.
+- **The report button sends the text that was analyzed, not the current textarea contents** — the user may have edited the box after seeing the verdict.
+- **Verdict shown as text + colour (badge, heading), confidence as a `role="meter"` bar, results in an `aria-live` region** — colour is never the only signal, and screen readers hear the verdict when it arrives.
+- **No dark mode** — one well-contrasted light theme is less to test; the template's dark variables were removed.
+- **`NEXT_PUBLIC_API_URL` defaults to `http://localhost:8000`** — `npm run dev` works with no setup; it is inlined at build time, so production sets it in Vercel before building.
