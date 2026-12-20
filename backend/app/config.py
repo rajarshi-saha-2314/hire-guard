@@ -7,8 +7,9 @@ import json
 import logging
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,27 @@ TUNED_THRESHOLDS = {
     "fallback_scam_threshold": "fast_scam_ml_alone",
     "fallback_suspicious_threshold": "fast_safe_ml_max",
 }
+
+
+def normalize_database_url(url: str, require_ssl: bool) -> str:
+    """Accept the URL exactly as Neon (or any Postgres host) shows it.
+
+    Neon gives `postgresql://...?sslmode=require`; without a driver name SQLAlchemy would
+    pick psycopg2, which isn't installed, so the scheme is pointed at psycopg (v3). In
+    production, a non-local database without an `sslmode` gets `sslmode=require`, so a
+    copy-paste mistake can't send credentials over an unencrypted connection."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+psycopg://" + url[len(prefix) :]
+            break
+    if not require_ssl:
+        return url
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query))
+    if parts.hostname not in ("localhost", "127.0.0.1", "postgres") and "sslmode" not in query:
+        query["sslmode"] = "require"
+        url = urlunsplit(parts._replace(query=urlencode(query)))
+    return url
 
 
 def load_model_metrics(model_path: Path) -> dict:
@@ -115,6 +137,12 @@ class Settings(BaseSettings):
     verdict_cache_ttl_seconds: int = 24 * 60 * 60
     rate_limit_requests: int = 10
     rate_limit_window_seconds: int = 60
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalize_database_url(cls, url: str, info) -> str:
+        require_ssl = info.data.get("app_env", "development") == "production"
+        return normalize_database_url(url, require_ssl)
 
     @model_validator(mode="after")
     def _use_tuned_thresholds(self) -> "Settings":

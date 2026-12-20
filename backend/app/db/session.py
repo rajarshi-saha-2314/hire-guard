@@ -16,8 +16,10 @@ class Base(DeclarativeBase):
     pass
 
 
-# pool_pre_ping avoids "server closed the connection" errors after Neon idles a connection.
-engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+# pool_pre_ping tests each pooled connection before use: Neon closes idle connections when
+# its compute scales to zero, and without the ping the first query after that would fail.
+# pool_recycle replaces connections older than 5 minutes for the same reason.
+engine = create_engine(get_settings().database_url, pool_pre_ping=True, pool_recycle=300)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
