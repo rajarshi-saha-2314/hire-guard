@@ -41,7 +41,8 @@ _MONEY = r"(?:₹|rs\.?|inr|rupees)"
 
 # --- R1: asking the candidate to pay -------------------------------------------------
 _FEE_WORDS = (
-    r"registration|training|security|refundable|processing|joining|onboarding|verification"
+    r"registration|training|security|refundable|processing|join(?:ing)?|onboarding|verification"
+    r"|activation|membership|entry|courier"
     r"|kit|enrol?lment|certification|interview|documentation|uniform|id\s?card|laptop"
 )
 R1_PATTERNS = _re(
@@ -53,6 +54,21 @@ R1_PATTERNS = _re(
     r"\b(?:to|for|as)\s+(?:confirm|book|reserve|secure|block|activate|register|"
     r"registration|process|verify|complete|get)",
     rf"{_MONEY}\s*\d[\d,]*\s*(?:/-)?\s*(?:fully\s+)?refundable",
+    # Amount without a currency sign: "pay 999 for the ID card", "transfer 1500 to"
+    # (only as an instruction, so "we pay 50000 to interns" doesn't match)
+    # The lookbehind keeps the sentence break outside the match, so negation checking
+    # ("no experience needed. Pay 999 ...") only looks inside the current sentence.
+    r"(?:^|(?<=[.!?:\n])\s*|\b(?:please|kindly|just|simply|then|and)\s+)(?:pay|deposit|transfer)\s+"
+    r"(?:only\s+)?\d{2,6}\s*(?:/-|rs|rupees|inr)?\s+(?:for|to|as)\b",
+    # "after paying Rs 1,850", "by depositing 500"
+    rf"\b(?:after|by|on|before)\s+(?:paying|depositing|transferring)\s+(?:(?:a|the)\s+)?"
+    rf"(?:{_MONEY}|\d|\w+\s+(?:fees?|charges?|amount))",
+    # Task-scam "recharge": "recharge Rs 500 to unlock tasks", "you must recharge first"
+    rf"\b(?:recharge|top[\s-]?up)\s+(?:of\s+)?(?:{_MONEY}\s*)?\d{{2,6}}\b",
+    r"\b(?:must|need\s+to|have\s+to|required\s+to)\s+(?:first\s+)?(?:recharge|top[\s-]?up)\b",
+    # Investment bait: "put in 1000 and get back 1500"
+    rf"\b(?:put\s+in|invest)\s+(?:{_MONEY}\s*\d[\d,]*|\d{{3,}}[\d,]*).{{0,40}}?"
+    r"\b(?:get\s+back|returns?|receive|earn)\b",
 )
 
 # --- R2: asking for secrets ------------------------------------------------------------
@@ -64,6 +80,14 @@ R2_PATTERNS = _re(
     r"\bcvv\b|\bcvc\b",
     r"\b(?:bank|net[- ]?banking|internet\s+banking)\s+(?:password|login|credentials|user\s?id)\b",
     r"\b(?:debit|credit|atm)\s+card\s+(?:number|details)\b",
+    # OTPs described without the word: "share the 6 digit code sent to your phone"
+    r"\b(?:share|send|tell|forward|provide|give|reply\s+with|enter)\b.{0,30}"
+    r"\b(?:\d|four|six)[\s-]?digit\s+(?:code|number|pin)\b",
+    r"\b(?:share|send|tell|forward|provide|give)\b.{0,20}\b(?:verification|security|"
+    r"confirmation)\s+code\b",
+    # "fill your card details", "enter your card number"
+    r"\b(?:fill|enter|share|send|provide|submit)\s+(?:in\s+)?(?:your\s+)?card\s+"
+    r"(?:details|number|info)",
 )
 
 # --- R3: recruiter on a free webmail address ------------------------------------------

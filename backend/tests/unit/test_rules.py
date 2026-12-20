@@ -24,11 +24,23 @@ CASES = {
             "Kindly pay the training charges of INR 4500 via UPI today.",
             "Transfer Rs. 799 to book your interview slot.",
             "You need to deposit 2500 rupees for the laptop and ID card.",
+            # Wording added after the short-message smoke set exposed gaps (kept different
+            # from the smoke set so these tests aren't just copies of it).
+            "Transfer 1500 to the coordinator to receive your appointment letter.",
+            "Kit will be couriered only after depositing ₹2200 with our office.",
+            "Top up 400 in the app to open premium earning tasks.",
+            "Members have to recharge before they can withdraw their earnings.",
+            "Invest Rs 2000 today and earn 3500 by evening, guaranteed.",
+            "An activation fee of 349 applies before you start the work.",
+            "No interview needed. Pay 650 for the joining kit and start tomorrow.",
         ],
         [
             "There is no registration fee at any stage of our hiring process.",
             "We pay ₹45,000 per month plus health insurance for this role.",
             "Training will be provided by senior engineers during onboarding.",
+            "We pay 50000 to every intern as a monthly stipend.",
+            "Invest 2 hours a day and earn a certificate from our academy.",
+            "Experience with mobile recharge and bill payment apps preferred.",
         ],
     ),
     "R2_CREDENTIAL_REQUEST": (
@@ -37,10 +49,15 @@ CASES = {
             "To credit your salary we need your UPI PIN.",
             "Send your debit card number, expiry and CVV for verification.",
             "Provide your net banking password so HR can add your salary account.",
+            "Kindly forward the four digit code you got by SMS to finish onboarding.",
+            "Send the verification code from your bank to our payroll team.",
+            "Enter your card number on the form to claim the welcome bonus.",
         ],
         [
             "We will never ask for your OTP, PIN or passwords.",
             "Candidates must know payment systems such as UPI and card networks.",
+            "You will receive a 6 digit code to log in to the online test portal.",
+            "Please enter your details on our careers portal to apply.",
         ],
     ),
     "R3_FREE_EMAIL_RECRUITER": (

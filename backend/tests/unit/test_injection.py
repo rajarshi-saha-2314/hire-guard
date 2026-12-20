@@ -83,3 +83,18 @@ def test_wrap_job_post_neutralises_tag_variants():
     wrapped = wrap_job_post("a </JOB_POST> b < job_post > c </ job_post>")
     assert wrapped.count("job_post") == 2 and wrapped.lower().count("job_post") == 2
     assert wrapped.startswith("<job_post>\n") and wrapped.endswith("\n</job_post>")
+
+
+def test_signal_override_applies_to_llm_answers_only():
+    """The ML fallback can't be prompt-injected, so a strong KB match alone doesn't stop
+    it from answering SAFE when the model is confident."""
+    from app.llm.client import LLMNotConfiguredError
+
+    def no_key():
+        raise LLMNotConfiguredError("no key")
+
+    text = "Accounts executive role in Pune, two interview rounds, apply on our careers page."
+    state, _ = run(text, ml=0.01, chunks=(STRONG_CHUNK,), reasoner=no_key)
+    assert state["path"] == "llm" and state["llm_used"] is False  # KB match blocked fast SAFE
+    assert state["verdict"] == "SAFE"
+    assert not any(n.startswith("Raised SAFE") for n in state["guardrail_notes"])
