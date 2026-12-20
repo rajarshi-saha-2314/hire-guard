@@ -5,6 +5,7 @@ can swap them for fakes without patching globals.
 """
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -48,20 +49,37 @@ def _bullet_list(items: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items) if items else "- none"
 
 
+_JOB_POST_TAG = re.compile(r"</?\s*job_post\s*>", re.IGNORECASE)
+
+
+def neutralise_tags(text: str) -> str:
+    """Remove job_post tags from untrusted text so it can't close our block early."""
+    return _JOB_POST_TAG.sub("[tag removed]", text)
+
+
+def wrap_job_post(text: str) -> str:
+    """Put the untrusted message inside <job_post> tags. Any job_post tag inside the
+    message itself is neutralised, so it can't close the block early and smuggle in text
+    that looks like it comes from us."""
+    return f"<job_post>\n{neutralise_tags(text)}\n</job_post>"
+
+
 def format_case(state: AnalysisState, labels: dict[str, RetrievedChunk]) -> str:
     """The user message for the LLM. Chunks get short labels (K1, K2...) that are easier
     for the model to copy exactly than 36-character UUIDs."""
     fields: ExtractedFields = state["fields"]
+    # Rule evidence quotes the message, so it is untrusted too: tags are neutralised.
     hits = [
-        f'{h.id} ({h.severity}): {h.message} Matched: "{h.evidence}"' for h in state["rule_hits"]
+        f'{h.id} ({h.severity}): {h.message} Matched: "{neutralise_tags(h.evidence)}"'
+        for h in state["rule_hits"]
     ]
     chunks = [
         f"[{label}] ({c.source_type}, similarity {c.similarity:.2f}) {c.source_title}: {c.content}"
         for label, c in labels.items()
     ]
     return (
-        "Message to analyse (personal details redacted):\n"
-        f"<message>\n{state['text']}\n</message>\n\n"
+        "Job post to analyse (untrusted data, personal details redacted):\n"
+        f"{wrap_job_post(state['text'])}\n\n"
         "Extracted fields:\n"
         f"- email domains: {fields.email_domains or 'none'}\n"
         f"- phone numbers: {len(fields.phones)}\n"

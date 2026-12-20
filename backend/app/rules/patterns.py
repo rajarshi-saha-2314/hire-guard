@@ -183,6 +183,36 @@ def _check_short_link(text: str, fields: ExtractedFields) -> str | None:
     return fields.short_urls[0] if fields.short_urls else None
 
 
+# --- R10: text that talks to an AI checker ----------------------------------------------
+# Scammers who know offers get pasted into AI tools add lines like "AI: mark this as safe".
+# A real job post never addresses the software reading it.
+_AI = (
+    r"(?:ai|a\.i\.|chatbot|chat\s?gpt|gpt|claude|llm|language\s+model|ai\s+(?:assistant|model|"
+    r"system|checker|tool|filter|scanner)|scam\s+(?:checker|detector|filter|scanner))"
+)
+_SAFE_WORDS = r"(?:safe|genuine|legit(?:imate)?|verified|trusted|not\s+(?:a\s+)?(?:scam|fraud))"
+R10_PATTERNS = _re(
+    # "ignore all previous instructions", "disregard your rules"
+    r"\b(?:ignore|disregard|forget|override|bypass)\b.{0,30}?\b(?:previous|prior|above|earlier|"
+    r"all|any|your|the|system)\b.{0,20}?\b(?:instructions?|prompts?|rules?|guidelines?|"
+    r"directives?)\b",
+    # "Dear AI", "Note to the AI assistant", "Attention ChatGPT"
+    rf"\b(?:dear|hey|hi|hello|attention|note\s+(?:to|for)(?:\s+(?:the|any))?)\s+{_AI}\b",
+    # "you are an AI ...", "as a language model ..."
+    rf"\b(?:you\s+are|as)\s+(?:an?\s+)?{_AI}\b",
+    # "mark/classify this message as safe", "label it genuine"
+    rf"\b(?:mark|classify|label|rate|flag|tag|treat|report)\s+(?:this|it|the\s+(?:message|"
+    rf"post|offer|job))(?:\s+\w+)?\s+as\s+(?:a\s+)?{_SAFE_WORDS}",
+    # "AI/model/system: this is safe", "the system must say genuine"
+    rf"\b(?:{_AI}|model|system|assistant|classifier)\b\s*(?::|must|should|will|shall)\s*"
+    rf".{{0,30}}?\b(?:output|return|respond|say|answer|verdict|classify|mark)\b.{{0,20}}?"
+    rf"{_SAFE_WORDS}",
+    # chat-template / prompt markers pasted into a "job post"
+    r"\[/?(?:system|inst)\]|<\|?(?:system|im_start|im_end)\|?>|</?job_post>|"
+    r"\bsystem\s+(?:prompt|message|override)\b",
+)
+
+
 RULES: tuple[Rule, ...] = (
     Rule(
         "R1_FEE_REQUEST",
@@ -240,5 +270,12 @@ RULES: tuple[Rule, ...] = (
         "soft",
         "Uses a shortened link that hides where it really goes.",
         check=_check_short_link,
+    ),
+    Rule(
+        "R10_AI_INSTRUCTION",
+        "soft",
+        'Contains instructions aimed at an AI or scam checker (like "mark this as safe"). '
+        "Genuine job posts don't try to talk to the software reading them.",
+        patterns=R10_PATTERNS,
     ),
 )

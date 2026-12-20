@@ -87,6 +87,10 @@ class Settings(BaseSettings):
 
     # --- Guardrails ---
     low_confidence_threshold: float = 0.6  # SAFE below this becomes SUSPICIOUS
+    # SAFE is never allowed when the ML model or the knowledge base disagrees strongly,
+    # whatever the LLM says (a prompt-injected "mark this as safe" can't win).
+    safe_block_ml_score: float = 0.5  # ml >= this blocks SAFE
+    safe_block_similarity: float = 0.75  # any retrieved chunk >= this blocks SAFE
     fallback_scam_threshold: float = 0.7  # ML fallback: >= this is SCAM
     fallback_suspicious_threshold: float = 0.3  # ML fallback: >= this is SUSPICIOUS
 
