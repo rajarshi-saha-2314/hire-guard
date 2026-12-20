@@ -56,3 +56,37 @@ ML-only routing (rules and retrieval not included):
 | test (report) | 0.9292 | 0.0421 | 0.0231 | 0.8229 | 0.135 |
 
 Model version afb2cc9bb9da, 1.0 MB.
+
+## RAG retrieval: recall@3 (2026-12-20 10:02 UTC)
+
+| Queries | recall@3 | MRR | Mean top-1 similarity | min_similarity |
+|---|---|---|---|---|
+| 50 | 0.960 | 0.810 | 0.749 | 0.55 |
+
+Knowledge base chunks by source: {'dataset': 2885, 'curated': 50}. Misses: 2.
+
+## Pipeline comparison (no LLM) (2026-12-20 10:09 UTC)
+
+Mode: **no LLM (uncertain cases get the ML fallback verdict)**. Thresholds: fast_scam_ml_alone=0.5717, fast_safe_ml_max=0.0078, rag_min_similarity=0.55.
+
+**Short messages (data/eval/ml_smoke.jsonl)** (40 messages, 20 scams):
+
+| System | Precision | Recall | F1 |
+|---|---|---|---|
+| Rules only | 1.0 | 1.0 | 1.0 |
+| ML only (score >= 0.5) | 1.0 | 0.05 | 0.095 |
+| Pipeline: flagged (SCAM or SUSPICIOUS) | 0.526 | 1.0 | 0.69 |
+| Pipeline: SCAM only | 1.0 | 0.05 | 0.095 |
+
+Routing: fast_scam 2.5%, fast_safe 0.0%, LLM path 97.5% (LLM answered 0, ML fallback 39). Time: 4.1 s.
+
+**Kaggle test split** (2682 messages, 130 scams):
+
+| System | Precision | Recall | F1 |
+|---|---|---|---|
+| Rules only | 0.0 | 0.0 | 0.0 |
+| ML only (score >= 0.5) | 0.905 | 0.808 | 0.854 |
+| Pipeline: flagged (SCAM or SUSPICIOUS) | 0.267 | 0.977 | 0.42 |
+| Pipeline: SCAM only | 0.929 | 0.808 | 0.864 |
+
+Routing: fast_scam 4.2%, fast_safe 0.0%, LLM path 95.8% (LLM answered 0, ML fallback 2569). Time: 1259.8 s.
