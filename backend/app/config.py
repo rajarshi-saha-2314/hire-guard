@@ -63,7 +63,9 @@ class Settings(BaseSettings):
     # so it is set explicitly here to keep behaviour stable across model updates.
     llm_effort: str = "medium"
     llm_max_tokens: int = 8000  # includes thinking tokens; a cap, not a cost
-    llm_timeout_seconds: float = 60.0
+    llm_timeout_seconds: float = 20.0  # per call; on timeout the ML verdict is used
+    llm_max_retries: int = 1  # SDK retries for rate limits / 5xx / timeouts
+    llm_daily_cap: int = 200  # LLM calls per day (resets at midnight Asia/Kolkata)
     anthropic_api_key: str = ""
     openai_api_key: str = ""
 

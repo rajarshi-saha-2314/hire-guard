@@ -13,6 +13,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agent import nodes
 from app.agent.state import AnalysisState
+from app.cache.llm_budget import try_consume_llm_call
 from app.db.session import SessionLocal
 from app.llm.client import get_structured_model
 from app.ml.predict import predict_proba
@@ -56,6 +57,7 @@ def default_deps() -> nodes.GraphDeps:
         predict=predict_proba,
         retrieve=_retrieve,
         reasoner=lambda: get_structured_model(LLMReasoning),
+        llm_budget=try_consume_llm_call,
     )
 
 

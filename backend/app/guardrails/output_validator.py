@@ -5,12 +5,14 @@ usually fix a schema mistake when told what it was). If that fails too, the call
 back to a verdict from the ML score, so a bad LLM answer can never break a request.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import Runnable
 
 from app.config import Settings, get_settings
+from app.llm.client import LLMBudgetExceededError
 from app.schemas.llm import LLMReasoning, VerdictLabel
 
 MAX_ATTEMPTS = 2  # first try + one retry
@@ -42,10 +44,23 @@ def _with_error_feedback(messages: list[BaseMessage], error: str) -> list[BaseMe
     return [*history, HumanMessage(feedback)]
 
 
-def invoke_with_retry(model: Runnable, messages: list[BaseMessage]) -> ReasonerOutcome:
-    """`model` is a structured-output runnable returning {"raw", "parsed", "parsing_error"}."""
+def invoke_with_retry(
+    model: Runnable,
+    messages: list[BaseMessage],
+    before_call: Callable[[], bool] = lambda: True,
+) -> ReasonerOutcome:
+    """`model` is a structured-output runnable returning {"raw", "parsed", "parsing_error"}.
+
+    `before_call` is asked before every API call (the daily cap counts calls, retries
+    included). If it refuses the first call, LLMBudgetExceededError is raised; if it refuses
+    the retry, the outcome is returned without a valid answer."""
     outcome = ReasonerOutcome(reasoning=None)
-    for _ in range(MAX_ATTEMPTS):
+    for attempt in range(MAX_ATTEMPTS):
+        if not before_call():
+            if attempt == 0:
+                raise LLMBudgetExceededError("daily LLM call cap reached")
+            outcome.errors.append("retry skipped: daily LLM call cap reached")
+            break
         outcome.attempts += 1
         result = model.invoke(messages)
         _add_usage(outcome.usage, result.get("raw"))
@@ -73,7 +88,8 @@ def sanitize(reasoning: LLMReasoning) -> LLMReasoning:
 def ml_fallback_verdict(
     ml_score: float, settings: Settings | None = None
 ) -> tuple[VerdictLabel, float]:
-    """Verdict from the ML score alone: >= 0.7 SCAM, 0.3-0.7 SUSPICIOUS, < 0.3 SAFE."""
+    """Verdict from the ML score alone. The cut-offs follow the calibrated routing
+    thresholds from metrics.json (defaults: >= 0.7 SCAM, 0.3-0.7 SUSPICIOUS, < 0.3 SAFE)."""
     s = settings or get_settings()
     if ml_score >= s.fallback_scam_threshold:
         return "SCAM", round(ml_score, 2)

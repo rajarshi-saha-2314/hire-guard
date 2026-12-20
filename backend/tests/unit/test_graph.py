@@ -56,7 +56,7 @@ def llm_answer(**overrides) -> str:
     return json.dumps({**answer, **overrides})
 
 
-def run(text, *, ml, chunks=(FEE_CHUNK,), llm=None, reasoner=None, retrieve=None):
+def run(text, *, ml, chunks=(FEE_CHUNK,), llm=None, reasoner=None, retrieve=None, budget=None):
     """Run the graph with fakes. `llm` is a list of scripted model replies."""
     model = fake_model(*(llm or []))
 
@@ -69,6 +69,7 @@ def run(text, *, ml, chunks=(FEE_CHUNK,), llm=None, reasoner=None, retrieve=None
         predict=lambda _text: ml,
         retrieve=retrieve or (lambda _text: list(chunks)),
         reasoner=reasoner or default_reasoner,
+        llm_budget=budget or (lambda: True),
     )
     return build_graph(deps).invoke(prepare_input(text)), model
 

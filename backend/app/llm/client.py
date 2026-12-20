@@ -15,6 +15,19 @@ class LLMNotConfiguredError(RuntimeError):
     """Raised when the selected provider has no API key; callers fall back to the ML verdict."""
 
 
+class LLMBudgetExceededError(RuntimeError):
+    """Raised when today's LLM call cap is used up; callers fall back to the ML verdict."""
+
+
+def is_timeout(exc: BaseException) -> bool:
+    """True for provider SDK / httpx timeouts (e.g. anthropic.APITimeoutError)."""
+    while exc is not None:
+        if isinstance(exc, TimeoutError) or "Timeout" in type(exc).__name__:
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 def get_chat_model() -> BaseChatModel:
     settings = get_settings()
     provider = settings.llm_provider.lower()
@@ -29,7 +42,7 @@ def get_chat_model() -> BaseChatModel:
             api_key=settings.anthropic_api_key,
             max_tokens=settings.llm_max_tokens,
             timeout=settings.llm_timeout_seconds,
-            max_retries=2,  # the SDK retries rate limits / 5xx with backoff
+            max_retries=settings.llm_max_retries,  # rate limits / 5xx, with backoff
             effort=settings.llm_effort,
         )
 
@@ -44,7 +57,7 @@ def get_chat_model() -> BaseChatModel:
             model=settings.llm_model,
             api_key=settings.openai_api_key,
             timeout=settings.llm_timeout_seconds,
-            max_retries=2,
+            max_retries=settings.llm_max_retries,
         )
 
     raise LLMNotConfiguredError(f"Unknown LLM_PROVIDER {settings.llm_provider!r}")

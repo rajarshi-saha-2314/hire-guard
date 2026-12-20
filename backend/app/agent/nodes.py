@@ -18,7 +18,7 @@ from app.config import get_settings
 from app.extraction.fields import ExtractedFields
 from app.guardrails.output_validator import invoke_with_retry, ml_fallback_verdict
 from app.guardrails.policy import apply_policies, to_evidence
-from app.llm.client import LLMNotConfiguredError
+from app.llm.client import LLMBudgetExceededError, LLMNotConfiguredError, is_timeout
 from app.llm.prompts import get_prompt
 from app.rag.retriever import RetrievedChunk
 from app.rules.engine import RuleHit, has_hard_hit, run_rules
@@ -34,6 +34,7 @@ class GraphDeps:
     predict: Callable[[str], float]  # redacted text -> fraud probability
     retrieve: Callable[[str], list[RetrievedChunk]]  # redacted text -> similar chunks
     reasoner: Callable[[], Runnable]  # -> structured-output chat model (may raise)
+    llm_budget: Callable[[], bool] = lambda: True  # counts one LLM call; False = cap reached
 
 
 # --- helpers ----------------------------------------------------------------------------
@@ -201,13 +202,28 @@ def make_llm_reasoner(deps: GraphDeps):
         prompt = get_prompt(REASONER_PROMPT)
         messages = [SystemMessage(prompt.text), HumanMessage(format_case(state, labels))]
 
+        settings = get_settings()
         try:
-            outcome = invoke_with_retry(deps.reasoner(), messages)
+            # Build the model first: a missing key must not use up the daily budget.
+            outcome = invoke_with_retry(deps.reasoner(), messages, before_call=deps.llm_budget)
         except LLMNotConfiguredError as exc:
             return _ml_fallback(
                 state, f"LLM not configured ({exc}); verdict based on the ML score."
             )
-        except Exception:
+        except LLMBudgetExceededError:
+            return _ml_fallback(
+                state,
+                f"Daily AI review limit ({settings.llm_daily_cap} calls) reached; "
+                "verdict based on the ML score.",
+            )
+        except Exception as exc:
+            if is_timeout(exc):
+                logger.warning("LLM call timed out after %ss", settings.llm_timeout_seconds)
+                return _ml_fallback(
+                    state,
+                    f"AI review timed out after {settings.llm_timeout_seconds:g} s; "
+                    "verdict based on the ML score.",
+                )
             logger.exception("LLM call failed")
             return _ml_fallback(state, "LLM call failed; verdict based on the ML score.")
 

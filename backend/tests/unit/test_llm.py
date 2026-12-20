@@ -41,6 +41,13 @@ def test_anthropic_request_uses_effort_and_no_temperature(set_env):
     assert "temperature" not in payload
 
 
+def test_llm_calls_time_out_after_20_seconds(set_env):
+    set_env(LLM_PROVIDER="anthropic", ANTHROPIC_API_KEY="sk-test")
+    model = get_chat_model()
+    assert model.default_request_timeout == 20.0
+    assert model.max_retries == 1
+
+
 def test_openai_provider(set_env):
     set_env(LLM_PROVIDER="openai", OPENAI_API_KEY="sk-test", LLM_MODEL="gpt-test")
     assert type(get_chat_model()).__name__ == "ChatOpenAI"
