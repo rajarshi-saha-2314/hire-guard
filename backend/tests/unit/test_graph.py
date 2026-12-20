@@ -16,6 +16,8 @@ from app.schemas.llm import LLMReasoning
 from app.services.analyzer import prepare_input
 from tests.fakes import fake_model
 
+pytestmark = pytest.mark.usefixtures("pinned_thresholds")
+
 FEE_CHUNK = RetrievedChunk(
     id="chunk-fee",
     doc_id="curated:fee-for-internship",

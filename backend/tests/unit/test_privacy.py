@@ -8,6 +8,7 @@ import json
 import uuid
 from contextlib import contextmanager
 
+import pytest
 from langchain_core.callbacks import BaseCallbackHandler
 
 from app.agent.graph import build_graph
@@ -15,6 +16,8 @@ from app.agent.nodes import GraphDeps
 from app.cache import verdict_cache
 from app.observability.tracing import AnalysisTrace
 from app.services import analyzer
+
+pytestmark = pytest.mark.usefixtures("pinned_thresholds")
 
 EMAIL, PHONE = "priya.recruiter@gmail.com", "9876543210"
 RAW = f"Selected! Pay Rs 1999 registration fee. Mail {EMAIL} or call {PHONE} today."

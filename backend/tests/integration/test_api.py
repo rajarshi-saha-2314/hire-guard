@@ -14,6 +14,8 @@ from app.main import app
 from app.services import analyzer
 from tests.unit.test_graph import FEE_CHUNK, SCAM_TEXT, VAGUE_TEXT
 
+pytestmark = pytest.mark.usefixtures("pinned_thresholds")
+
 
 class Counter:
     def __init__(self, score: float):

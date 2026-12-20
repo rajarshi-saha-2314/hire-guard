@@ -85,7 +85,7 @@ def test_artifact_is_small_enough_to_commit_and_deploy():
 
 
 def test_artifact_carries_no_stop_words_payload():
-    tfidf = predict.load_model().named_steps["tfidf"]
+    tfidf = predict.base_pipeline(predict.load_model()).named_steps["tfidf"]
     assert getattr(tfidf, "stop_words_", None) is None
 
 

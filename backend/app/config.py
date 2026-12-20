@@ -3,13 +3,40 @@
 Thresholds live here too, so tuning the pipeline never needs a code change.
 """
 
+import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = BACKEND_DIR.parent
+
+
+# Thresholds tuned on the validation split by scripts/train_model.py and stored next to the
+# model in metrics.json. setting name -> key in metrics.json["thresholds"].
+# The ML-fallback cut-offs follow the routing thresholds: both read the same calibrated
+# score, so "confident enough to skip the LLM" and "confident enough without the LLM"
+# should mean the same thing.
+TUNED_THRESHOLDS = {
+    "fast_scam_ml_alone": "fast_scam_ml_alone",
+    "fast_scam_ml_with_hard_rule": "fast_scam_ml_with_hard_rule",
+    "fast_safe_ml_max": "fast_safe_ml_max",
+    "fallback_scam_threshold": "fast_scam_ml_alone",
+    "fallback_suspicious_threshold": "fast_safe_ml_max",
+}
+
+
+def load_model_metrics(model_path: Path) -> dict:
+    """metrics.json saved next to the model, or {} if it is missing or unreadable."""
+    try:
+        return json.loads(model_path.with_name("metrics.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 class Settings(BaseSettings):
@@ -52,6 +79,8 @@ class Settings(BaseSettings):
     max_input_chars: int = 10_000
 
     # --- Routing thresholds (see agent/routing.py) ---
+    # Defaults only: the values tuned on validation in metrics.json replace them, and an
+    # environment variable replaces both.
     fast_scam_ml_with_hard_rule: float = 0.5  # hard rule + ml >= this -> fast_scam
     fast_scam_ml_alone: float = 0.9  # ml >= this alone -> fast_scam
     fast_safe_ml_max: float = 0.15  # no rules + ml <= this -> fast_safe
@@ -80,6 +109,16 @@ class Settings(BaseSettings):
     verdict_cache_ttl_seconds: int = 24 * 60 * 60
     rate_limit_requests: int = 10
     rate_limit_window_seconds: int = 60
+
+    @model_validator(mode="after")
+    def _use_tuned_thresholds(self) -> "Settings":
+        tuned = load_model_metrics(self.model_path).get("thresholds", {})
+        for field, key in TUNED_THRESHOLDS.items():
+            value = tuned.get(key)
+            # Explicit settings (env vars, constructor arguments) always win.
+            if field not in self.model_fields_set and isinstance(value, int | float):
+                setattr(self, field, float(value))
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

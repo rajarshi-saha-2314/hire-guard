@@ -1,20 +1,72 @@
 {
-  "precision_fraud": 0.8281,
-  "recall_fraud": 0.9191,
-  "f1_fraud": 0.8712,
-  "roc_auc": 0.9914,
+  "precision_fraud": 0.9052,
+  "recall_fraud": 0.8077,
+  "f1_fraud": 0.8537,
+  "roc_auc": 0.9897,
+  "brier": 0.0105,
   "confusion_matrix": {
-    "tn": 3370,
-    "fp": 33,
-    "fn": 14,
-    "tp": 159
+    "tn": 2541,
+    "fp": 11,
+    "fn": 25,
+    "tp": 105
   },
   "threshold": 0.5,
-  "train_rows": 14304,
-  "test_rows": 3576,
-  "test_fraud_rows": 173,
+  "model_version": "afb2cc9bb9da",
+  "calibration": {
+    "method": "sigmoid",
+    "fitted_on": "validation"
+  },
+  "thresholds": {
+    "fast_scam_ml_alone": 0.5717,
+    "fast_safe_ml_max": 0.0078,
+    "fast_scam_ml_with_hard_rule": 0.5,
+    "source": {
+      "fast_scam_ml_alone": "validation",
+      "fast_safe_ml_max": "validation",
+      "fast_scam_ml_with_hard_rule": "config default (too few validation cases)"
+    },
+    "criteria": {
+      "fast_scam_precision_min": 0.95,
+      "fast_safe_max_scam_recall_loss": 0.02
+    },
+    "hard_rule_rows_in_validation": 0
+  },
+  "validation": {
+    "brier_uncalibrated": 0.0214,
+    "brier_calibrated": 0.0078,
+    "routing": {
+      "fast_scam_threshold": 0.5717,
+      "fast_scam_precision": 0.9554,
+      "fast_scam_share": 0.0418,
+      "fast_safe_threshold": 0.0078,
+      "fast_safe_scam_recall_loss": 0.0154,
+      "fast_safe_share": 0.8397,
+      "uncertain_share": 0.1186,
+      "rows": 2682
+    }
+  },
+  "test_routing": {
+    "fast_scam_threshold": 0.5717,
+    "fast_scam_precision": 0.9292,
+    "fast_scam_share": 0.0421,
+    "fast_safe_threshold": 0.0078,
+    "fast_safe_scam_recall_loss": 0.0231,
+    "fast_safe_share": 0.8229,
+    "uncertain_share": 0.135,
+    "rows": 2682
+  },
+  "split": {
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15,
+    "seed": 42
+  },
+  "train_rows": 12516,
+  "val_rows": 2682,
+  "test_rows": 2682,
+  "test_fraud_rows": 130,
   "vocabulary_size": 50000,
   "model_size_mb": 1.0,
   "sklearn_version": "1.9.1",
-  "trained_at": "2026-12-20T05:40:08+00:00"
+  "trained_at": "2026-12-20T08:55:17+00:00"
 }

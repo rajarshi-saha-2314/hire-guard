@@ -89,3 +89,20 @@ def set_env(monkeypatch):
     monkeypatch.undo()
     get_settings.cache_clear()
     get_langfuse.cache_clear()
+
+
+# The routing thresholds the graph/API tests were written against. Production loads the
+# values tuned on validation from metrics.json (tested in tests/unit/test_config.py); these
+# tests pin round numbers so they describe behaviour, not the latest training run.
+PINNED_THRESHOLDS = {
+    "FAST_SCAM_ML_ALONE": "0.9",
+    "FAST_SCAM_ML_WITH_HARD_RULE": "0.5",
+    "FAST_SAFE_ML_MAX": "0.15",
+    "FALLBACK_SCAM_THRESHOLD": "0.7",
+    "FALLBACK_SUSPICIOUS_THRESHOLD": "0.3",
+}
+
+
+@pytest.fixture
+def pinned_thresholds(set_env):
+    set_env(**PINNED_THRESHOLDS)
