@@ -1,0 +1,91 @@
+# CI: lint, tests and quality gates.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: hireguard
+          POSTGRES_PASSWORD: hireguard
+          POSTGRES_DB: hireguard
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hireguard -d hireguard"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://hireguard:hireguard@localhost:5432/hireguard
+      REDIS_URL: redis://localhost:6379/0
+      REQUIRE_DB: "1"  # database tests must fail, not skip, if Postgres is unreachable
+      # No LLM or LangFuse keys in CI: tests never call a paid API.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: backend/.fastembed_cache
+          key: fastembed-bge-small-en-v1.5
+
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Migrate
+        run: uv run alembic upgrade head
+
+      - name: Tests
+        run: uv run pytest -q
+
+      - name: Ingest the knowledge base
+        run: uv run python -m scripts.ingest_kb
+
+      - name: "Gate: retrieval recall@3 >= 0.8"
+        run: uv run python -m scripts.eval_rag --min-recall 0.8 --no-report
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000

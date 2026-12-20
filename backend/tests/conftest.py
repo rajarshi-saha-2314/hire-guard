@@ -48,7 +48,9 @@ def migrated_db() -> str:
     """Create + migrate the test DB once per run. Skips DB tests if Postgres is down."""
     try:
         _ensure_test_database()
-    except Exception as exc:  # any connection problem means "skip"
+    except Exception as exc:  # any connection problem means "skip" ...
+        if os.environ.get("REQUIRE_DB"):  # ... except in CI, where it must fail loudly
+            raise
         pytest.skip(f"Postgres not reachable: {exc.__class__.__name__}")
 
     from alembic import command
