@@ -1,0 +1,20 @@
+{
+  "precision_fraud": 0.8281,
+  "recall_fraud": 0.9191,
+  "f1_fraud": 0.8712,
+  "roc_auc": 0.9914,
+  "confusion_matrix": {
+    "tn": 3370,
+    "fp": 33,
+    "fn": 14,
+    "tp": 159
+  },
+  "threshold": 0.5,
+  "train_rows": 14304,
+  "test_rows": 3576,
+  "test_fraud_rows": 173,
+  "vocabulary_size": 50000,
+  "model_size_mb": 1.0,
+  "sklearn_version": "1.9.1",
+  "trained_at": "2026-12-20T05:40:08+00:00"
+}

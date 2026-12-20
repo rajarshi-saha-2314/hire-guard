@@ -24,3 +24,10 @@ Real bugs and surprises hit while building HireGuard: what broke, why, and how i
 - **Why:** the Kaggle data is mostly US postings (no ₹, no Aadhaar, almost no WhatsApp), and it **masks contact details** as `#URL_…#` (31% of rows), `#EMAIL_…#` (7.5%) and `#PHONE_…#` (3%). The free-email and short-link rules literally cannot fire on it.
 - **What I did:** kept the rules focused on the Indian scam messages HireGuard is built for, and let the ML layer handle the Kaggle-style signals. The rules-only vs ML vs full-pipeline comparison in Phase 11 will show this trade-off honestly instead of hiding it.
 - **Side note:** printing `₹` crashed in the Windows console (`UnicodeEncodeError: 'charmap' codec`), since it defaults to cp1252. Scripts must write files with `encoding="utf-8"` and not rely on console encoding.
+
+## Phase 4: the model is great on its test set and unsure on real WhatsApp messages
+- **Numbers:** on the held-out Kaggle test split: F1 (fraud) 0.871, precision 0.828, recall 0.919, ROC-AUC 0.991.
+- **Surprise:** on six short, India-style messages I wrote by hand, the ranking was right (every scam scored above every legit post) but all the scores were squeezed into the middle: legit 0.28–0.47, scams 0.61–0.91. The obvious "pay ₹1,999 registration fee" scam only got 0.61.
+- **Why:** domain shift. The model learned from long US job ads with many fields. A two-line WhatsApp message gives TF-IDF very few features, so Logistic Regression stays close to its baseline. Words like "₹", "Aadhaar" and "WhatsApp" barely appear in the training data.
+- **What I did (and didn't):** I didn't tune thresholds on six hand-picked examples; that would be overfitting to my own test. This is exactly why the design has three layers: the rules catch India-specific signals, and uncertain scores go to the LLM. The pipeline eval in Phase 11 measures how often that happens.
+- **Train/serve skew caught early:** the dataset masks contacts as `#URL_<hash>#`, but at serving time the model sees `<PHONE>` and raw links. Without one shared normalisation in `preprocess.py`, "contains a link" would look like two different features to the model.

@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 
 from app.cache.redis_client import check_redis
 from app.db.session import check_db
+from app.ml.predict import is_model_loaded
 
 router = APIRouter(tags=["health"])
 
@@ -13,9 +14,9 @@ async def health() -> JSONResponse:
     # The DB driver is synchronous, so run it in a thread to keep the event loop free.
     db_ok = await run_in_threadpool(check_db)
     redis_ok = await check_redis()
-    model_loaded = False  # wired to the ML model in Phase 4
+    model_loaded = is_model_loaded()
 
-    healthy = db_ok and redis_ok
+    healthy = db_ok and redis_ok and model_loaded
     body = {
         "status": "ok" if healthy else "degraded",
         "db": db_ok,

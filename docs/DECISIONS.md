@@ -42,3 +42,12 @@ One line per choice: **choice** — reason.
 - **R5 does not match the bare word "urgent"** — "urgent hiring" is common in genuine Indian job posts and would add noise.
 - **"application fee" excluded from R1** — genuine government exam notices charge application fees; R1 is a hard rule, so it must be precise.
 - **Each rule fires at most once, with a 200-char evidence snippet** — the user sees *why*; the snippet comes from redacted text, so it is safe to store.
+
+## Phase 4: ML model
+- **Contact masks normalised to shared tokens (`urltoken`, `emailtoken`, `phonetoken`) in `preprocess.py`** — the dataset uses `#URL_<hash>#` while the API sees `<PHONE>`/raw URLs; one mapping removes train/serve skew and stops thousands of unique hashes from becoming vocabulary.
+- **A pasted message is scored as `build_text({"description": text})`** — the same function as training, so there is exactly one code path that turns input into model text.
+- **Splits saved as CSV with the built `text` column** — readable in any tool, and later scripts (KB ingestion, evals) reuse the exact training split without recomputing it.
+- **Metrics reported at the default 0.5 threshold** — the routing thresholds (0.15 / 0.5 / 0.9) are a separate concern handled in config; the model metric stays standard and comparable.
+- **`joblib.dump(..., compress=3)`** — the artifact is 1.0 MB, far below the 20 MB limit, so it can live in git and ship inside the Docker image.
+- **Model loaded once with `lru_cache(maxsize=1)` and warmed in the FastAPI lifespan** — avoids reloading per request and moves the load cost out of the first user's request.
+- **`/health` reports degraded (503) when the model isn't loaded** — the API can't give ML scores without it, so a deploy missing the artifact should fail its health check.
