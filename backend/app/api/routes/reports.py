@@ -12,7 +12,6 @@ from app.api.deps import db_session
 from app.cache.rate_limit import enforce_rate_limit
 from app.db.models import UserReport, Verdict
 from app.guardrails.pii import redact_pii
-from app.rag.store import KBDocument, replace_documents
 from app.schemas.analyze import AnalyzeResponse
 from app.services.analyzer import verdict_to_response
 
@@ -27,7 +26,8 @@ class ReportRequest(BaseModel):
 
 class ReportResponse(BaseModel):
     id: uuid.UUID
-    added_to_knowledge_base: bool
+    # Reports are reviewed by a human before they can influence future verdicts.
+    review_status: Literal["pending"] = "pending"
 
 
 def save_report(db: Session, body: ReportRequest) -> ReportResponse:
@@ -38,27 +38,12 @@ def save_report(db: Session, body: ReportRequest) -> ReportResponse:
         text_redacted=redact_pii(body.text),  # never store the raw message
         user_label=body.user_label,
         verdict_id=body.verdict_id,
+        reviewed=False,  # stays out of the knowledge base until approved
+        review_status="pending",
     )
     db.add(report)
-    db.flush()  # assigns report.id
-
-    # Confirmed scams become retrievable examples for future analyses. They join the
-    # "examples" group, so they can never crowd the curated patterns out of the results.
-    added = body.user_label == "scam"
-    if added:
-        replace_documents(
-            db,
-            [
-                KBDocument(
-                    doc_id=f"user_report:{report.id}",
-                    source_type="user_report",
-                    source_title="Scam message reported by a HireGuard user",
-                    content=report.text_redacted,
-                )
-            ],
-        )
     db.commit()
-    return ReportResponse(id=report.id, added_to_knowledge_base=added)
+    return ReportResponse(id=report.id)
 
 
 @router.post(
@@ -68,7 +53,6 @@ def save_report(db: Session, body: ReportRequest) -> ReportResponse:
     dependencies=[Depends(enforce_rate_limit)],
 )
 async def create_report(body: ReportRequest, db: Session = Depends(db_session)) -> ReportResponse:
-    # Embedding is CPU work; keep it off the event loop.
     return await run_in_threadpool(save_report, db, body)
 
 

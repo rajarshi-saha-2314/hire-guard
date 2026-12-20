@@ -25,7 +25,8 @@ export function ReportButton({ text, verdictId }: { text: string; verdictId: str
   if (status === "sent") {
     return (
       <p role="status" className="text-sm text-zinc-700">
-        Thanks for the report. It helps HireGuard recognise this kind of message.
+        Thanks for the report. Once a reviewer confirms it, it will help HireGuard recognise
+        messages like this one.
       </p>
     );
   }

@@ -136,26 +136,28 @@ async def test_redis_outage_does_not_break_analysis(client):
     assert response.status_code == 200 and response.json()["cached"] is False
 
 
-async def test_scam_report_is_stored_redacted_and_added_to_kb(client, db_session):
+async def test_scam_report_is_stored_redacted_and_kept_out_of_kb(client, db_session):
     verdict = (await client.post("/api/analyze", json={"text": SCAM_TEXT})).json()
     response = await client.post(
         "/api/reports",
         json={"text": SCAM_TEXT, "user_label": "scam", "verdict_id": verdict["verdict_id"]},
     )
     assert response.status_code == 201
-    assert response.json()["added_to_knowledge_base"] is True
+    assert response.json()["review_status"] == "pending"
 
     report = db_session.scalars(select(UserReport)).one()
     assert "9876543210" not in report.text_redacted and "<PHONE>" in report.text_redacted
     assert str(report.verdict_id) == verdict["verdict_id"]
-    chunk = db_session.scalars(select(KBChunk).where(KBChunk.source_type == "user_report")).one()
-    assert chunk.doc_id == f"user_report:{report.id}" and "<PHONE>" in chunk.content
-
-
-async def test_legit_report_is_not_added_to_kb(client, db_session):
-    response = await client.post("/api/reports", json={"text": VAGUE_TEXT, "user_label": "legit"})
-    assert response.status_code == 201 and response.json()["added_to_knowledge_base"] is False
+    assert report.reviewed is False and report.review_status == "pending"
+    # Unreviewed reports never reach the knowledge base, so they can't be retrieved.
     assert db_session.scalars(select(KBChunk)).all() == []
+
+
+async def test_report_endpoint_is_rate_limited(client, set_env):
+    set_env(RATE_LIMIT_REQUESTS="2")
+    body = {"text": VAGUE_TEXT, "user_label": "scam"}
+    codes = [(await client.post("/api/reports", json=body)).status_code for _ in range(3)]
+    assert codes == [201, 201, 429]
 
 
 async def test_report_with_unknown_verdict_is_404(client):

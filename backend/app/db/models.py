@@ -45,6 +45,15 @@ class UserReport(Base):
     verdict_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("verdicts.id", ondelete="SET NULL"), nullable=True
     )
+    # Moderation: reports reach the knowledge base only after a human approves them
+    # (scripts/review_reports.py), so nobody can poison retrieval by spamming reports.
+    reviewed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), index=True
+    )
+    review_status: Mapped[str] = mapped_column(
+        String(10), default="pending", server_default="pending"
+    )  # pending | approved | rejected
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -46,7 +46,7 @@ export interface ReportRequest {
 
 export interface ReportResponse {
   id: string;
-  added_to_knowledge_base: boolean;
+  review_status: "pending"; // reports are reviewed by a person before they are used
 }
 
 export const MIN_CHARS = 20;
