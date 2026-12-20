@@ -11,6 +11,8 @@ Sources:
 Idempotent: unchanged documents are skipped, changed ones are replaced, deleted ones removed.
 """
 
+import argparse
+
 import pandas as pd
 
 from app.config import BACKEND_DIR
@@ -89,13 +91,24 @@ def sync_source(db, source_type: str, docs: list[KBDocument]) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Embed knowledge-base documents into pgvector.")
+    parser.add_argument(
+        "--patterns-only",
+        action="store_true",
+        help="only the committed docs in kb/ (curated patterns, official advisories); never "
+        "reads data/processed/. Used in CI, where the Kaggle dataset doesn't exist.",
+    )
+    args = parser.parse_args()
+
     with SessionLocal() as db:
         sync_source(db, "curated", load_markdown_docs("patterns", "curated"))
         sync_source(db, "official", load_markdown_docs("official", "official"))
 
+        if args.patterns_only:
+            print("dataset   skipped: --patterns-only")
+            return
         dataset_docs = load_dataset_docs()
         if dataset_docs is None:
-            # CI has no dataset (it is never committed), so this source is simply skipped.
             print("dataset   skipped: data/processed/train.csv not found (run `make train`)")
         else:
             sync_source(db, "dataset", dataset_docs)

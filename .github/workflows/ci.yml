@@ -1,4 +1,6 @@
-# CI: lint, tests and quality gates.
+# CI: lint, tests and quality gates. Nothing here reads data/raw/ or data/processed/:
+# the Kaggle dataset is gitignored, so retraining and test-split evals are local only
+# (make train, make eval). See docs/DECISIONS.md (Phase 12).
 name: CI
 
 on:
@@ -66,11 +68,14 @@ jobs:
       - name: Tests
         run: uv run pytest -q
 
-      - name: Ingest the knowledge base
-        run: uv run python -m scripts.ingest_kb
+      - name: Ingest the committed knowledge base (patterns only, no dataset)
+        run: uv run python -m scripts.ingest_kb --patterns-only
 
       - name: "Gate: retrieval recall@3 >= 0.8"
         run: uv run python -m scripts.eval_rag --min-recall 0.8 --no-report
+
+      - name: "Gate: committed model smoke test on hand-written messages"
+        run: uv run python -m scripts.eval_ml_smoke --gate --min-f1 0.8
 
   frontend:
     runs-on: ubuntu-latest
