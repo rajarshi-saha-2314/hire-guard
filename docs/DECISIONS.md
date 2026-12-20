@@ -14,3 +14,4 @@ One line per choice: **choice** — reason.
 - **Makefile commands use `uv run python -m scripts.<name>`** — running scripts as modules lets them `import app...` without path hacks.
 - **scikit-learn pinned to `>=1.9,<1.10`** — the newest 1.10 wheel is blocked by Windows Smart App Control on the dev machine; 1.9 is allowed and has the same API.
 - **pytest runs with `-p no:langsmith_plugin`** — langsmith (a langchain dependency) auto-loads a pytest plugin we don't use, and its native import broke test collection.
+- **`.gitattributes` forces LF for `*.sh` and `Makefile`** — the repo is edited on Windows, but `entrypoint.sh` runs in a Linux container where CRLF breaks the shebang.
