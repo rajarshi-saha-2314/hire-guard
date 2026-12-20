@@ -18,3 +18,9 @@ Real bugs and surprises hit while building HireGuard: what broke, why, and how i
 - **What broke:** `docker compose up` failed with `Bind for 127.0.0.1:5432 failed: port is already allocated`.
 - **Why:** another project's pgvector container was already published on host port 5432.
 - **Fix:** publish HireGuard's Postgres on `${POSTGRES_HOST_PORT:-5433}` instead of stopping someone else's container. Inside Docker networks it still listens on 5432, so only the local `DATABASE_URL` changes.
+
+## Phase 3: rules look great on Indian messages and weak on the Kaggle data — on purpose
+- **Surprise:** running all 9 rules over the full dataset, only **0.57% of legit postings** fire any rule (good precision), but only **9.5% of fraudulent ones** do.
+- **Why:** the Kaggle data is mostly US postings (no ₹, no Aadhaar, almost no WhatsApp), and it **masks contact details** as `#URL_…#` (31% of rows), `#EMAIL_…#` (7.5%) and `#PHONE_…#` (3%). The free-email and short-link rules literally cannot fire on it.
+- **What I did:** kept the rules focused on the Indian scam messages HireGuard is built for, and let the ML layer handle the Kaggle-style signals. The rules-only vs ML vs full-pipeline comparison in Phase 11 will show this trade-off honestly instead of hiding it.
+- **Side note:** printing `₹` crashed in the Windows console (`UnicodeEncodeError: 'charmap' codec`), since it defaults to cp1252. Scripts must write files with `encoding="utf-8"` and not rely on console encoding.

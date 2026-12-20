@@ -30,3 +30,15 @@ One line per choice: **choice** — reason.
 - **Tests use a separate `hireguard_test` database, created on demand and migrated with Alembic** — running tests never wipes local dev data, and the migration itself gets tested.
 - **DB tests skip (not fail) when Postgres is unreachable** — as the spec requires, so unit tests still run on a machine without Docker.
 - **Ruff `known-third-party = ["alembic"]`** — the local `alembic/` folder made Ruff sort the real package as first-party.
+
+## Phase 3: Extraction, PII and rules
+- **Redact first, then extract and run rules on the redacted text** — matches the graph order, so raw PII never flows further; placeholders keep the useful signal (`<EMAIL@gmail.com>` keeps the domain, `<PHONE>` is still counted).
+- **Phone regex accepts only common Indian groupings (10, 5+5, 3+3+4, optional +91/0)** — accepting any separators turned salary ranges like "60000 70000" into phone numbers.
+- **Money spans win over phone spans** — "Rs 60000-70000" is a salary, not a phone, so overlapping phone matches are dropped.
+- **Email redaction is idempotent** — re-redacting `<EMAIL@x.com>` must not nest placeholders; cached or stored text may pass through twice.
+- **Rules are data (`Rule` dataclass with regexes or a small `check` function)** — adding a rule is one entry in a list; the engine never changes.
+- **Negation handling (look back 40 chars in the same sentence) only for R1, R2, R8** — legit posts often say "no registration fee" / "we never ask for your OTP"; for R7 the negation *is* the red flag ("no interview").
+- **R6 parses the amount and period and compares to per-period limits (₹500/hr, ₹1,500/day, ₹10k/week, ₹1 lakh/month)**; per-task/like/video pay always fires — a plain keyword list can't tell a ₹15,000/month stipend from ₹25,000/week for students.
+- **R5 does not match the bare word "urgent"** — "urgent hiring" is common in genuine Indian job posts and would add noise.
+- **"application fee" excluded from R1** — genuine government exam notices charge application fees; R1 is a hard rule, so it must be precise.
+- **Each rule fires at most once, with a 200-char evidence snippet** — the user sees *why*; the snippet comes from redacted text, so it is safe to store.
