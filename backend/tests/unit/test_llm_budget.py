@@ -1,7 +1,7 @@
 """Cost and latency guardrails: daily LLM cap (Redis) and per-call timeout."""
 
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import anthropic
 import fakeredis
@@ -16,6 +16,13 @@ pytestmark = pytest.mark.usefixtures("pinned_thresholds")
 
 # 19:00 UTC on 20 Dec = 00:30 IST on 21 Dec: the Indian day has already rolled over.
 LATE_UTC = datetime(2026, 12, 20, 19, 0, tzinfo=UTC)
+
+
+def upcoming(hour: int) -> datetime:
+    """`hour`:00 UTC tomorrow. Tests that write counters use the coming days: the counter
+    expires at a fixed instant (EXPIREAT), and a date in the past expires it at once."""
+    day = datetime.now(UTC).date() + timedelta(days=1)
+    return datetime(day.year, day.month, day.day, hour, 0, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -36,19 +43,20 @@ def test_key_and_expiry_follow_india_time():
 
 def test_cap_allows_exactly_n_calls_per_day(redis, set_env):
     set_env(LLM_DAILY_CAP="3")
-    results = [llm_budget.try_consume_llm_call(LATE_UTC) for _ in range(5)]
+    late = upcoming(19)  # already the next day in India
+    results = [llm_budget.try_consume_llm_call(late) for _ in range(5)]
     assert results == [True, True, True, False, False]
     # The counter expires at the next midnight in India, not UTC.
     # (TTL counts from the real clock, so compare absolute times.)
-    expires_at = time.time() + redis.ttl("llm_calls:2026-12-21")
-    assert abs(expires_at - llm_budget.next_midnight_ist(LATE_UTC).timestamp()) <= 2
+    expires_at = time.time() + redis.ttl(llm_budget.budget_key(late))
+    assert abs(expires_at - llm_budget.next_midnight_ist(late).timestamp()) <= 2
 
 
 def test_new_day_starts_a_new_budget(redis, set_env):
     set_env(LLM_DAILY_CAP="1")
-    assert llm_budget.try_consume_llm_call(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
-    assert not llm_budget.try_consume_llm_call(datetime(2026, 12, 20, 18, 0, tzinfo=UTC))
-    assert llm_budget.try_consume_llm_call(LATE_UTC)  # after midnight IST
+    assert llm_budget.try_consume_llm_call(upcoming(12))
+    assert not llm_budget.try_consume_llm_call(upcoming(18))  # same day in India
+    assert llm_budget.try_consume_llm_call(upcoming(19))  # after midnight IST
 
 
 def test_redis_down_refuses_the_call():
