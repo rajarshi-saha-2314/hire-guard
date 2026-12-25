@@ -119,7 +119,7 @@ Free tiers throughout. Order matters, because each step needs a URL or key from 
 2. **Upstash (Redis):** create a Redis database and copy the **TLS** URL. It starts with `rediss://` (two s).
 3. **LangFuse Cloud (optional):** create a project, copy the public and secret keys, then upload the prompt: `cd backend && uv run python -m scripts.push_prompts` with the keys in `.env`.
 4. **Load the knowledge base into Neon** from your machine: `docker compose run --rm -e DATABASE_URL="<neon url>" backend-dev sh -c "alembic upgrade head && python -m scripts.ingest_kb"`.
-5. **Render (API):** New → Blueprint → select this repo (`render.yaml`). Fill in the secret env vars: `DATABASE_URL`, `REDIS_URL`, `ANTHROPIC_API_KEY`, `LANGFUSE_*`, and `CORS_ORIGINS` (set this after step 6, then redeploy). Under Settings → Auto-Deploy, choose **"After CI Checks Pass"**. Migrations run automatically on every start. Check `https://<service>.onrender.com/health`.
+5. **Render (API):** New → Blueprint → select this repo (`render.yaml`). Fill in the secret env vars: `DATABASE_URL`, `REDIS_URL`, `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` (your project's region: `https://cloud.langfuse.com` for EU, `https://us.cloud.langfuse.com` for US), and `CORS_ORIGINS` (set this after step 6, then redeploy). Under Settings → Auto-Deploy, choose **"After CI Checks Pass"**. Migrations run automatically on every start. Check `https://<service>.onrender.com/health`.
 6. **Vercel (frontend):** import the repo with root directory `frontend` and set `NEXT_PUBLIC_API_URL=https://<service>.onrender.com`. It is built into the bundle, so redeploy after changing it. Then put the Vercel URL into Render's `CORS_ORIGINS`.
 
 **Production configuration notes**

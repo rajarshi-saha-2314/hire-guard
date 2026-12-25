@@ -28,8 +28,6 @@ services:
         value: "20"
       - key: LLM_DAILY_CAP
         value: "200"
-      - key: LANGFUSE_HOST
-        value: https://cloud.langfuse.com
       # Secrets and per-deployment values: entered in the dashboard, never committed.
       - key: DATABASE_URL  # Neon connection string with ?sslmode=require
         sync: false
@@ -42,4 +40,8 @@ services:
       - key: LANGFUSE_PUBLIC_KEY
         sync: false
       - key: LANGFUSE_SECRET_KEY
+        sync: false
+      # Your LangFuse project's region: https://cloud.langfuse.com (EU)
+      # or https://us.cloud.langfuse.com (US). Keys from one region are rejected by the other.
+      - key: LANGFUSE_HOST
         sync: false
