@@ -83,6 +83,16 @@ def run_pipeline(graph_input: AnalysisState, digest: str) -> AnalyzeResponse:
     return response
 
 
+def is_cacheable(response: AnalyzeResponse) -> bool:
+    """A stand-in verdict is not cached.
+
+    When the LLM path is taken but the LLM did not answer (no key, no credit, timeout, daily
+    cap, invalid output), the ML fallback is served for this request only. Caching it would
+    keep serving the weaker verdict for the whole TTL after the LLM is back.
+    """
+    return not (response.path == "llm" and not response.llm_used)
+
+
 async def analyze(raw_text: str) -> AnalyzeResponse:
     graph_input = prepare_input(raw_text)
     text = graph_input["text"]
@@ -94,7 +104,8 @@ async def analyze(raw_text: str) -> AnalyzeResponse:
         return cached.model_copy(update={"cached": True})
 
     response = await run_in_threadpool(run_pipeline, graph_input, verdict_cache.text_hash(text))
-    await verdict_cache.store(key, response)
+    if is_cacheable(response):
+        await verdict_cache.store(key, response)
     return response
 
 

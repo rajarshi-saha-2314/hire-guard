@@ -11,9 +11,11 @@ from app.agent.nodes import GraphDeps
 from app.cache.redis_client import set_redis
 from app.db.models import KBChunk, UserReport, Verdict
 from app.main import app
+from app.schemas.llm import LLMReasoning
 from app.services import analyzer
 from app.services.versions import Versions
-from tests.unit.test_graph import FEE_CHUNK, SCAM_TEXT, VAGUE_TEXT
+from tests.fakes import fake_model
+from tests.unit.test_graph import FEE_CHUNK, SCAM_TEXT, VAGUE_TEXT, llm_answer
 
 pytestmark = pytest.mark.usefixtures("pinned_thresholds")
 
@@ -141,6 +143,31 @@ async def test_uncertain_path_without_llm_key_falls_back_to_ml(client, predict):
     assert body["path"] == "llm" and body["llm_used"] is False
     assert body["verdict"] == "SUSPICIOUS"
     assert any("not configured" in note for note in body["guardrail_notes"])
+
+
+async def test_ml_fallback_is_not_cached_so_the_llm_answers_once_it_is_back(
+    client, predict, monkeypatch
+):
+    predict.score = 0.5  # uncertain -> LLM path; the LLM is not configured -> ML fallback
+    for _ in range(2):
+        body = (await client.post("/api/analyze", json={"text": VAGUE_TEXT})).json()
+        assert body["llm_used"] is False and body["cached"] is False
+    assert predict.calls == 2
+
+    # The LLM is back (key added, credit bought, cap reset): it answers, and that is cached.
+    model = fake_model(llm_answer())
+    deps = GraphDeps(
+        predict=predict,
+        retrieve=lambda _text: [FEE_CHUNK],
+        reasoner=lambda: model.with_structured_output(LLMReasoning),
+        llm_budget=lambda: True,
+    )
+    graph = build_graph(deps)
+    monkeypatch.setattr(analyzer, "get_graph", lambda: graph)
+    body = (await client.post("/api/analyze", json={"text": VAGUE_TEXT})).json()
+    assert body["llm_used"] is True and body["cached"] is False
+    again = (await client.post("/api/analyze", json={"text": VAGUE_TEXT})).json()
+    assert again["cached"] is True and again["llm_used"] is True
 
 
 async def test_redis_outage_does_not_break_analysis(client):
