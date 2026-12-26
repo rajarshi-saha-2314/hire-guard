@@ -53,6 +53,50 @@ def normalize_database_url(url: str, require_ssl: bool) -> str:
     return url
 
 
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "redis", "postgres")
+
+
+def production_problems(cors_origins: str, redis_url: str) -> list[str]:
+    """Settings that would deploy without an error but leave the app broken.
+
+    Both were real deploy mistakes: a misspelt CORS variable (the app ignores unknown
+    variables, so the localhost default stayed and browsers blocked every request), and
+    an Upstash URL with `redis://` (no TLS: refused, so /health returned 503 forever).
+    No LLM or LangFuse key is required: without them the app falls back to the ML verdict.
+    """
+    problems = []
+    origins = [o.strip() for o in cors_origins.split(",") if o.strip()]
+    if not origins or all(urlsplit(o).hostname in LOCAL_HOSTS for o in origins):
+        problems.append(
+            "CORS_ORIGINS only allows localhost, so browsers will block the frontend. "
+            "Set CORS_ORIGINS (with the S) to the site's URL, e.g. https://<app>.vercel.app"
+        )
+    parts = urlsplit(redis_url)
+    if parts.scheme == "redis" and parts.hostname not in LOCAL_HOSTS:
+        problems.append(
+            f"REDIS_URL uses redis:// for the remote host {parts.hostname}; managed Redis "
+            "(Upstash) needs TLS. Use the rediss:// URL (two s)."
+        )
+    return problems
+
+
+class ProductionConfigError(RuntimeError):
+    """The API refuses to start with settings that would leave it broken."""
+
+
+def check_production(settings: "Settings") -> None:
+    """Called once when the API starts (not by scripts or migrations).
+
+    Deliberately outside pydantic validation: a ValidationError prints the input values,
+    i.e. every environment variable including API keys, into the deploy log.
+    """
+    if settings.app_env != "production":
+        return
+    problems = production_problems(settings.cors_origins, settings.redis_url)
+    if problems:
+        raise ProductionConfigError("Invalid production settings:\n- " + "\n- ".join(problems))
+
+
 def load_model_metrics(model_path: Path) -> dict:
     """metrics.json saved next to the model, or {} if it is missing or unreadable."""
     try:

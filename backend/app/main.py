@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import analyze, health, reports
 from app.cache.redis_client import close_redis
-from app.config import get_settings
+from app.config import check_production, get_settings
 from app.ml.predict import load_model
 from app.observability import tracing
 
@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Refuse to start with settings that would deploy "fine" but leave the app broken.
+    check_production(get_settings())
     # Load the model at startup so the first user request doesn't pay the loading cost.
     try:
         load_model()

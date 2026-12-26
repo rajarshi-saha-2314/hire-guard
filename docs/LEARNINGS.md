@@ -108,3 +108,10 @@ The first live call ran on an Anthropic account with no credit. The app behaved 
 
 ## A test with a hard-coded date passed for one day
 The daily-cap tests used fixed timestamps on 20 Dec 2026, the day they were written. The counter is set to expire at midnight India time *of that day* (`EXPIREAT`, an absolute instant), so from 21 Dec Redis deleted it as soon as it was written and the cap never triggered: two red tests, no code change. The app was fine (it always passes the real clock); the tests were a time bomb, and CI would have started failing on its own. Tests that write expiring keys now use dates in the coming days; pure date-maths tests keep fixed dates. **Lesson:** a fixed date is safe for pure functions, not for anything that compares it with the real clock (TTLs, expiry, "is this in the past").
+
+## The first deploy: three silent misconfigurations
+1. **`REDIS_URL` with `redis://`** (Upstash needs `rediss://`): the server started, `/health` returned 503 every 5 s, and Render never routed traffic. The log only said "503"; the reason (Redis refused a non-TLS connection) was nowhere, so it took a checklist to find.
+2. **`CORS_ORIGIN` instead of `CORS_ORIGINS`**: settings ignore unknown variables, so the localhost default stayed. The API was healthy and the site loaded, but every analysis was blocked by the browser ("Disallowed CORS origin" on the preflight).
+3. **Local DNS refused `*.neon.tech` lookups** ("Query refused" from the ISP resolver) and returned only a NAT64 address for `onrender.com`. Nothing was wrong with the services; loading the knowledge base into Neon worked through a container pointed at public DNS (`--dns 1.1.1.1`).
+
+The first two now stop the API at startup with a plain explanation. Doing that check inside pydantic validation would have been the obvious place, but a `ValidationError` echoes the input values, which here are all the environment variables, including API keys, into the deploy log. **Lessons:** a config value that is accepted but wrong is worse than one that is rejected; make production refuse the known-bad cases loudly. And when you add an error message, check what else it prints.

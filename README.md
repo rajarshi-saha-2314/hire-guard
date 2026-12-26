@@ -125,5 +125,6 @@ Free tiers throughout. Order matters, because each step needs a URL or key from 
 **Production configuration notes**
 
 - `DATABASE_URL`: Neon's `postgresql://…` string is switched to the psycopg 3 driver automatically. With `APP_ENV=production`, a remote URL without `sslmode` gets `sslmode=require`. Connections are pinged before use and recycled after 5 minutes, because Neon drops idle connections when it scales to zero.
-- `REDIS_URL`: must be `rediss://` for Upstash. With `redis://` the connection fails, and the API then runs without cache or rate limit, and refuses LLM calls (the daily cap fails closed).
+- `REDIS_URL`: must be `rediss://` for Upstash. With `APP_ENV=production` the API refuses to start with `redis://` to a remote host, and says why in the log.
+- `CORS_ORIGINS` (with the S): the Vercel URL. With `APP_ENV=production` the API refuses to start if it still allows only localhost (for example because the variable name was misspelt and ignored).
 - **Cold starts:** the free Render service sleeps after inactivity, so the first request can take about a minute. The frontend shows "Waking up the server, this can take up to a minute…" after 5 seconds.
