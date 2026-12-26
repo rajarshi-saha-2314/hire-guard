@@ -39,3 +39,6 @@ npm-debug.log*
 Thumbs.db
 .idea/
 .vscode/
+
+# Private build spec (kept locally, not published)
+HireGuard_Claude_Code_Prompt.md
